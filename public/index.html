@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>T2G.occasion — Pièces détachées moto d'occasion</title>
+  <meta name="description" content="T2G.occasion : pièces détachées moto d'occasion contrôlées. Trouvez la pièce par marque, modèle et année, payez en ligne, livraison rapide.">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/vendor/lenis/lenis.css">
+  <link rel="preload" as="image" href="/img/logo-t2g-800.webp">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-nav="transparent">
+
+  <div class="preloader" aria-hidden="true">
+    <div class="preloader-inner">
+      <div class="preloader-logo shine"><img src="/img/logo-t2g-800.webp" alt="" width="800" height="377"></div>
+      <div class="preloader-bar"><i></i></div>
+      <div class="preloader-count">000</div>
+    </div>
+  </div>
+
+  <main>
+    <!-- ============================ HÉROS ============================ -->
+    <section class="hero" data-hero>
+      <div class="hero-grid"></div>
+      <div class="hero-spot"></div>
+      <div class="hero-giant" data-hero-giant aria-hidden="true">T2G.</div>
+      <div class="hero-logo"><div class="hero-logo-inner" data-hero-logo><div class="shine"><img src="/img/logo-t2g-800.webp" alt="T2G — Vente pièces moto d’occasion" width="800" height="377"></div></div></div>
+      <div class="hero-disc" data-hero-disc aria-hidden="true">
+        <svg viewBox="0 0 600 600" fill="none" stroke="currentColor">
+          <g data-disc-rotor>
+            <circle cx="300" cy="300" r="290" stroke-width="1.2"/>
+            <circle cx="300" cy="300" r="276" stroke-width=".6" opacity=".5"/>
+            <circle cx="300" cy="300" r="150" stroke-width="1.2"/>
+            <circle cx="300" cy="300" r="60" stroke-width="1.2"/>
+            <circle cx="300" cy="300" r="22" stroke-width="1" opacity=".6"/>
+            <g data-disc-holes stroke-width="1" opacity=".85"></g>
+            <g data-disc-spokes stroke-width=".8" opacity=".6"></g>
+          </g>
+          <path d="M520 110 Q610 210 600 360 L540 352 Q548 236 480 160 Z" stroke="#00aeef" stroke-width="1.6" data-disc-caliper/>
+          <path d="M534 160 L560 190 M548 230 L582 236 M550 300 L586 300" stroke="#00aeef" stroke-width="1" opacity=".7"/>
+        </svg>
+      </div>
+
+      <div class="container hero-content">
+        <div class="hero-logo-m shine" data-hero-logo-m><img src="/img/logo-t2g-800.webp" alt="" width="800" height="377"></div>
+        <p class="hero-eyebrow" data-hero-eyebrow>Pièces détachées moto d'occasion</p>
+        <h1 class="t-hero hero-title" data-hero-title>La pièce<br>qu'il vous faut,<br><span class="accent">la passion</span><br><span class="accent">en plus.</span></h1>
+        <div class="hero-bottom">
+          <div>
+            <p class="hero-lead text-normal" data-hero-fade>Démontées, contrôlées, photographiées. Trouvez la pièce exacte pour votre moto — par marque, modèle et année — et payez en ligne en toute sécurité.</p>
+            <div class="hero-actions" data-hero-fade>
+              <a href="#par-moto" class="btn btn-giallo on-dark-btn" data-magnetic=".25"><span class="btn-label"><span>Trouver ma pièce</span><span aria-hidden="true">Trouver ma pièce</span></span><svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+              <a href="/catalogue" class="btn btn-ghost">Tout le catalogue <svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+            </div>
+          </div>
+          <div class="hero-meta" data-hero-fade>
+            <div><strong data-count="0" data-meta-total>0</strong><span>Pièces en stock</span></div>
+            <div><strong data-meta-brands>0</strong><span>Marques</span></div>
+            <div><strong>48h</strong><span>Expédition</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="scroll-cue"><span>Défiler</span><i></i></div>
+    </section>
+
+    <!-- =========================== MARQUES =========================== -->
+    <div class="marquee" aria-label="Marques disponibles">
+      <div class="marquee-track" data-marquee></div>
+    </div>
+
+    <!-- ========================== MANIFESTE ========================== -->
+    <section class="section manifesto">
+      <div class="container">
+        <span class="section-index" style="margin-bottom:48px" data-reveal>01 — L'atelier</span>
+        <p data-manifesto>Chaque pièce est démontée à la main, nettoyée, mesurée et testée avant d'être mise en ligne. Pas de surprise : ce que vous voyez en photo est exactement ce que vous recevez.</p>
+      </div>
+    </section>
+
+    <!-- ========================= PAR MOTO ============================ -->
+    <section class="section finder on-dark" id="par-moto">
+      <div class="container finder-inner">
+        <div>
+          <span class="section-index" style="color:var(--ash);margin-bottom:32px">02 — Recherche</span>
+          <h2 class="t-display-lg" data-split style="margin:24px 0">Votre moto.<br>Vos pièces.</h2>
+          <p class="t-sub muted text-normal" data-reveal style="max-width:420px">Sélectionnez la marque, le modèle puis l'année : seules les pièces compatibles s'affichent.</p>
+        </div>
+        <form class="finder-form" data-finder data-reveal>
+          <div class="finder-step"><span class="num">01</span><label for="f-brand">Marque</label>
+            <select id="f-brand" name="brand"><option value="">Choisir une marque</option></select></div>
+          <div class="finder-step"><span class="num">02</span><label for="f-model">Modèle</label>
+            <select id="f-model" name="model" disabled><option value="">Choisir un modèle</option></select></div>
+          <div class="finder-step"><span class="num">03</span><label for="f-year">Année</label>
+            <select id="f-year" name="year" disabled><option value="">Toutes les années</option></select></div>
+          <div class="finder-result" data-finder-result aria-live="polite">Commencez par choisir une marque.</div>
+          <div class="finder-submit"><button class="btn btn-giallo on-dark-btn" type="submit"><span class="btn-label"><span>Voir les pièces compatibles</span><span aria-hidden="true">Voir les pièces compatibles</span></span><svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></button></div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ========================= ARRIVAGES =========================== -->
+    <section class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow" data-reveal>03 — Nouveaux arrivages</span>
+            <h2 class="t-display" data-split>Derniers démontages</h2>
+          </div>
+          <a href="/catalogue" class="btn btn-ghost" data-reveal>Découvrir tout le stock <svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+        </div>
+        <div class="grid-parts" data-latest></div>
+      </div>
+    </section>
+
+    <!-- ===================== COMMENT ÇA MARCHE ======================= -->
+    <section class="hscroll on-dark" id="comment">
+      <div class="hscroll-pin" data-hpin>
+        <div class="container section-head" style="margin-bottom:0">
+          <div><span class="eyebrow">04 — Comment ça marche</span><h2 class="t-display" data-split>Du démontage<br>à votre garage</h2></div>
+        </div>
+        <div class="hscroll-track" data-htrack>
+          <div class="step"><span class="step-num">01</span><div><h3 class="t-h-sm">Démontage</h3><p>Chaque moto est démontée par nos soins. Les pièces sont nettoyées et identifiées par référence.</p></div></div>
+          <div class="step"><span class="step-num">02</span><div><h3 class="t-h-sm">Contrôle</h3><p>Mesures, tests de fonctionnement, relevé d'usure : l'état est décrit honnêtement sur chaque annonce.</p></div></div>
+          <div class="step"><span class="step-num">03</span><div><h3 class="t-h-sm">Paiement sécurisé</h3><p>Réglez en ligne par carte bancaire, Apple Pay ou Google Pay via Stripe. Aucune donnée bancaire ne transite par nous.</p></div></div>
+          <div class="step"><span class="step-num">04</span><div><h3 class="t-h-sm">Expédition 48 h</h3><p>Emballage renforcé, envoi suivi. Livraison offerte dès 150 € d'achat en France métropolitaine.</p></div></div>
+          <div class="step"><span class="step-num">05</span><div><h3 class="t-h-sm">Garantie</h3><p>Pièce non conforme à la description ? Retour accepté sous 14 jours, remboursement intégral.</p></div></div>
+        </div>
+        <div class="hscroll-progress"><i data-hprogress></i></div>
+      </div>
+    </section>
+
+    <!-- ========================= CATÉGORIES ========================== -->
+    <section class="section section-marble" id="categories">
+      <div class="container">
+        <div class="section-head">
+          <div><span class="eyebrow" data-reveal>05 — Catégories</span><h2 class="t-display" data-split>Par famille de pièces</h2></div>
+          <a href="/catalogue" class="btn btn-ghost" data-reveal>Toutes les catégories <svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+        </div>
+        <div class="cats" data-cats data-stagger></div>
+      </div>
+    </section>
+
+    <!-- ========================== CHIFFRES =========================== -->
+    <section class="section section-black on-dark">
+      <div class="container">
+        <div class="stats" data-stagger>
+          <div class="stat"><strong data-count="100">0<sup>%</sup></strong><span>Pièces testées avant vente</span></div>
+          <div class="stat"><strong data-count="48">0<sup>h</sup></strong><span>Délai d'expédition</span></div>
+          <div class="stat"><strong data-count="14">0<sup>j</sup></strong><span>Pour changer d'avis</span></div>
+          <div class="stat"><strong data-count="70">0<sup>%</sup></strong><span>D'économie moyenne vs neuf</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================== BANDEAU =========================== -->
+    <section class="banner on-dark">
+      <div class="banner-bg" data-parallax=".25" aria-hidden="true">
+        <svg viewBox="0 0 1440 600" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#2a2a2a">
+          <g stroke-width="1">
+            <circle cx="1100" cy="300" r="260"/><circle cx="1100" cy="300" r="200"/><circle cx="1100" cy="300" r="40"/>
+            <circle cx="420" cy="300" r="260"/><circle cx="420" cy="300" r="200"/><circle cx="420" cy="300" r="40"/>
+            <path d="M420 300 L700 180 L900 180 L1100 300 M700 180 L640 100 L560 100 M900 180 L960 120 L1060 120 M700 180 L760 300 L1100 300"/>
+          </g>
+        </svg>
+      </div>
+      <div class="container">
+        <span class="section-index" style="color:var(--ash);margin-bottom:32px" data-reveal>06 — Rachat</span>
+        <h2 class="t-display-lg" data-split style="margin-top:24px">Votre moto est accidentée ?</h2>
+        <p class="text-normal" data-reveal>Nous rachetons les motos accidentées, en panne ou destinées à la casse pour leur donner une seconde vie pièce par pièce.</p>
+        <a href="mailto:contact@t2g-occasion.fr?subject=Rachat%20de%20moto" class="btn btn-outline" data-reveal data-magnetic=".2"><span class="btn-label"><span>Proposer ma moto</span><span aria-hidden="true">Proposer ma moto</span></span><svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+      </div>
+    </section>
+  </main>
+
+  <div data-footer></div>
+
+  <script src="/vendor/gsap/gsap.min.js"></script>
+  <script src="/vendor/gsap/ScrollTrigger.min.js"></script>
+  <script src="/vendor/lenis/lenis.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/home.js"></script>
+</body>
+</html>

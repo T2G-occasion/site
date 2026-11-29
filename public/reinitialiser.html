@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nouveau mot de passe — T2G.occasion</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="/img/logo-t2g-800.webp">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main>
+    <section class="page-hero on-dark">
+      <div class="container">
+        <nav class="breadcrumb" aria-label="Fil d'Ariane"><a href="/">Accueil</a><span>/</span><a href="/compte">Mon compte</a><span>/</span><span>Nouveau mot de passe</span></nav>
+        <h1 class="t-display-lg">Nouveau mot de passe</h1>
+      </div>
+    </section>
+    <div class="container acc">
+      <div class="acc-reset" data-reset><p class="muted">Vérification du lien…</p></div>
+    </div>
+  </main>
+  <div data-footer></div>
+
+  <script src="/vendor/gsap/gsap.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+  (async () => {
+    const { $, esc, api, ARROW, label } = T2G;
+    const box = $('[data-reset]');
+    const token = new URLSearchParams(location.search).get('token') || '';
+    // Retire le jeton de la barre d'adresse (historique, partage d'écran)
+    history.replaceState(null, '', location.pathname);
+    const expired = () => {
+      box.innerHTML = `<div class="acc-card form-acc">
+        <h2 class="t-h">Lien expiré ou déjà utilisé</h2>
+        <p class="hint">Pour votre sécurité, un lien de réinitialisation n'est valable qu'une heure et ne sert qu'une fois.</p>
+        <a class="btn btn-giallo btn-block" href="/compte#oubli">${label('Faire une nouvelle demande')}${ARROW}</a></div>`;
+    };
+    const check = await api('/api/account/reset?token=' + encodeURIComponent(token)).catch(() => ({ valid: false }));
+    if (!check.valid) return expired();
+    box.innerHTML = `
+      <form class="acc-card form-acc" data-form novalidate>
+        <h2 class="t-h">Bonjour ${esc(check.firstName)}</h2>
+        <p class="hint">Choisissez un nouveau mot de passe pour le compte ${esc(check.email)}.</p>
+        <label>Nouveau mot de passe <span class="hint">8 caractères minimum</span><span class="pw"><input type="password" name="password" autocomplete="new-password" minlength="8" autofocus><button type="button" data-showpw>Afficher</button></span></label>
+        <label>Confirmer le mot de passe<input type="password" name="password2" autocomplete="new-password"></label>
+        <div data-msg></div>
+        <button class="btn btn-giallo btn-block">${label('Enregistrer et me connecter')}${ARROW}</button>
+      </form>`;
+    const f = $('[data-form]', box), out = $('[data-msg]', f);
+    $('[data-showpw]', f).addEventListener('click', e => {
+      const i = e.target.previousElementSibling, show = i.type === 'password';
+      i.type = show ? 'text' : 'password'; e.target.textContent = show ? 'Masquer' : 'Afficher';
+    });
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = t => (out.innerHTML = `<p class="err">${esc(t)}</p>`);
+      if (f.password.value.length < 8) return err('Le mot de passe doit faire au moins 8 caractères.');
+      if (f.password.value !== f.password2.value) return err('Les deux mots de passe ne correspondent pas.');
+      const btn = $('.btn', f); btn.disabled = true;
+      try {
+        await api('/api/account/reset', { method: 'POST', body: JSON.stringify({ token, password: f.password.value }) });
+        box.innerHTML = `<div class="acc-card form-acc"><h2 class="t-h">C'est fait !</h2>
+          <p class="hint">Votre mot de passe est modifié et vous êtes connecté. Un e-mail de confirmation vous a été envoyé.</p>
+          <a class="btn btn-giallo btn-block" href="/compte">${label('Accéder à mon compte')}${ARROW}</a></div>`;
+      } catch (ex) {
+        if (/plus valable/.test(ex.message)) return expired();
+        err(ex.message); btn.disabled = false;
+      }
+    });
+  })();
+  </script>
+</body>
+</html>

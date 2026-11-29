@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<defs>
+<radialGradient id="l" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#101010"/></radialGradient>
+<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="600" fill="url(#l)"/>
+<ellipse cx="400" cy="512" rx="260" ry="26" fill="url(#f)"/>
+<line x1="0" y1="512" x2="800" y2="512" stroke="#2c2c2c" stroke-width="1"/>
+
+    <path d="M140 400 L240 220 L520 180 L660 260 L640 360 L420 420 Z" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M260 260 L480 230 L560 280 L420 350 Z" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M220 370 L380 330" fill="none" stroke="#00aeef" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="560" cy="330" r="10" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="260" cy="310" r="10" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="568" fill="#6a6a6a" font-family="Arial Narrow, Arial, sans-serif" font-size="14" letter-spacing="3">T2G.OCCASION — CARÉNAGE</text>
+</svg>

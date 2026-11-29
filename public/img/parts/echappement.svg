@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<defs>
+<radialGradient id="l" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#101010"/></radialGradient>
+<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="600" fill="url(#l)"/>
+<ellipse cx="400" cy="512" rx="260" ry="26" fill="url(#f)"/>
+<line x1="0" y1="512" x2="800" y2="512" stroke="#2c2c2c" stroke-width="1"/>
+
+    <path d="M110 380 C190 380 210 300 300 300" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M110 410 C200 410 230 330 300 330" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M300 280 L620 230 L680 250 L680 360 L620 380 L300 350 Z" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M330 286 L330 346" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/><path d="M600 236 L600 374" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+    <ellipse cx="680" cy="305" rx="18" ry="55" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <ellipse cx="680" cy="305" rx="8" ry="30" fill="none" stroke="#00aeef" stroke-width="3" stroke-linecap="round"/>
+    <path d="M380 300 L560 276" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/><path d="M380 330 L560 350" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+<text x="40" y="568" fill="#6a6a6a" font-family="Arial Narrow, Arial, sans-serif" font-size="14" letter-spacing="3">T2G.OCCASION — ÉCHAPPEMENT</text>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<defs>
+<radialGradient id="l" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#101010"/></radialGradient>
+<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="600" fill="url(#l)"/>
+<ellipse cx="400" cy="512" rx="260" ry="26" fill="url(#f)"/>
+<line x1="0" y1="512" x2="800" y2="512" stroke="#2c2c2c" stroke-width="1"/>
+
+    <circle cx="400" cy="290" r="200" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="400" cy="290" r="180" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+    <circle cx="400" cy="290" r="44" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="400" cy="290" r="16" fill="none" stroke="#00aeef" stroke-width="3" stroke-linecap="round"/>
+    <path d="M400 246 L378.6912271025723 113.2800628180118 M408.7414505549827 246.87707057498537 L485.3377458715481 133.79030398351367" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M438.1051177665153 312 L563.6983414035058 359.9060299383484 M432.9748270901748 319.1317829590479 L492.61269213194794 442.00950383470445" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M361.89488223348474 312 L257.61043149392196 396.81390724363985 M358.2837223548425 303.9911464659667 L222.0495619965039 294.200192181782" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="568" fill="#6a6a6a" font-family="Arial Narrow, Arial, sans-serif" font-size="14" letter-spacing="3">T2G.OCCASION — JANTE</text>
+</svg>

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<defs>
+<radialGradient id="l" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#101010"/></radialGradient>
+<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="600" fill="url(#l)"/>
+<ellipse cx="400" cy="512" rx="260" ry="26" fill="url(#f)"/>
+<line x1="0" y1="512" x2="800" y2="512" stroke="#2c2c2c" stroke-width="1"/>
+
+    <path d="M120 360 C160 300 260 280 360 290 C420 296 450 260 520 250 C600 240 680 270 690 320 L690 360 Z" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M140 360 L690 360" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M170 340 C220 310 300 306 370 312 C430 318 470 284 540 276 C600 270 650 290 666 320" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M360 290 C380 300 400 300 420 284" fill="none" stroke="#00aeef" stroke-width="3" stroke-linecap="round"/>
+    <path d="M200 360 L200 390 M620 360 L620 390" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="40" y="568" fill="#6a6a6a" font-family="Arial Narrow, Arial, sans-serif" font-size="14" letter-spacing="3">T2G.OCCASION — SELLE</text>
+</svg>

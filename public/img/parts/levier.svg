@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+<defs>
+<radialGradient id="l" cx="50%" cy="18%" r="75%"><stop offset="0" stop-color="#3a3a3a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#101010"/></radialGradient>
+<radialGradient id="f" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="800" height="600" fill="url(#l)"/>
+<ellipse cx="400" cy="512" rx="260" ry="26" fill="url(#f)"/>
+<line x1="0" y1="512" x2="800" y2="512" stroke="#2c2c2c" stroke-width="1"/>
+
+    <path d="M160 260 L360 260 L380 240 L460 240 L470 300 L380 300 L360 290 L160 290 Z" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M460 270 C560 270 640 300 690 350" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M460 292 C560 296 630 320 676 362" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M380 200 L460 200 L460 240 L380 240 Z" fill="none" stroke="#f2f2f2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M390 214 L450 214" fill="none" stroke="#00aeef" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="420" cy="270" r="10" fill="none" stroke="#8a8a8a" stroke-width="1.5" stroke-linecap="round"/>
+<text x="40" y="568" fill="#6a6a6a" font-family="Arial Narrow, Arial, sans-serif" font-size="14" letter-spacing="3">T2G.OCCASION — COMMANDES</text>
+</svg>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Commande confirmée — T2G.occasion</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="/img/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400&display=swap" rel="stylesheet">
+  <link rel="preload" as="image" href="/img/logo-t2g-800.webp">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body data-nav="transparent">
+  <main class="status-page on-dark">
+    <div class="container">
+      <span class="section-index" style="color:var(--giallo)" data-reveal>Paiement reçu</span>
+      <h1 class="t-display-lg" data-split style="margin:24px 0">Merci,<br>c'est en route.</h1>
+      <p class="t-sub text-normal muted" data-out data-reveal>Vérification de votre paiement…</p>
+      <div class="recap" data-recap></div>
+      <div style="margin-top:48px;display:flex;gap:16px;flex-wrap:wrap" data-reveal>
+        <a href="/catalogue" class="btn btn-giallo"><span class="btn-label"><span>Continuer mes achats</span><span aria-hidden="true">Continuer mes achats</span></span><svg class="arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 8h13M9 3l5 5-5 5"/></svg></a>
+        <a href="/compte#commandes" class="btn btn-ghost" data-myorders hidden>Voir mes commandes</a>
+      </div>
+    </div>
+  </main>
+  <script src="/vendor/gsap/gsap.min.js"></script>
+  <script src="/vendor/gsap/ScrollTrigger.min.js"></script>
+  <script src="/js/app.js"></script>
+  <script>
+  (async () => {
+    const { $, esc, euro, api, Cart } = T2G;
+    const sid = new URLSearchParams(location.search).get('session_id');
+    const out = $('[data-out]');
+    if (!sid) { out.textContent = 'Aucune commande à afficher.'; return; }
+    let o, tries = 0;
+    while (tries++ < 6) {
+      try { o = await api('/api/order/' + encodeURIComponent(sid)); } catch (e) { out.textContent = e.message; return; }
+      if (o.status === 'paid') break;
+      await new Promise(r => setTimeout(r, 1500));
+    }
+    if (o.status !== 'paid') { out.textContent = 'Paiement en cours de validation. Vous recevrez une confirmation par e-mail.'; return; }
+    Cart.clear();
+    T2G.accountReady.then(a => { if (a) $('[data-myorders]').hidden = false; });
+    out.innerHTML = `Commande n° <b style="color:#fff;font-weight:400">${esc(o.number)}</b> confirmée.${o.email && o.confirmationEmail ? ` Un e-mail de confirmation a été envoyé à ${esc(o.email)} ; vous recevrez le numéro de suivi dès l'expédition.` : ''}${o.demo ? ' <em>(mode démo : aucun paiement réel)</em>' : ''}`;
+    $('[data-recap]').innerHTML = o.items.map(i => `<div><span>${esc(i.title)} × ${i.qty}</span><span>${euro(i.price * i.qty)}</span></div>`).join('')
+      + `<div><span class="muted">Livraison</span><span>${o.shipping ? euro(o.shipping) : 'Offerte'}</span></div>`
+      + `<div class="t-h-sm"><span>Total</span><span>${euro(o.total)}</span></div>`;
+    if (T2G.hasGsap) gsap.from('[data-recap] > div', { opacity: 0, x: -24, stagger: .08, duration: .8, ease: 'expo.out' });
+  })();
+  </script>
+</body>
+</html>
