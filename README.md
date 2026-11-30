@@ -97,22 +97,39 @@ Dans `.env` : `SHIPPING_CENTS` (frais, 990 = 9,90 €), `FREE_SHIPPING_FROM_CENT
 
 ## Mise en ligne
 
-Il faut un hébergeur qui fait tourner Node.js 18+ avec un **disque persistant** (le catalogue est dans `data/`, les photos dans `public/uploads/`) : un VPS (OVH, Scaleway, Hetzner), Render ou Railway avec un volume, etc. Placez le site derrière HTTPS. Sauvegardez régulièrement `data/` et `public/uploads/`.
+Il faut un hébergeur qui fait tourner Node.js 18+ avec un **disque persistant** (le catalogue, les comptes et les commandes sont dans `data/`, les photos dans `public/uploads/`) : o2switch (Node.js via cPanel), Render ou Railway avec un volume, un VPS (OVHcloud, Scaleway, Hetzner)… Placez le site derrière HTTPS et renseignez `BASE_URL`. Sauvegardez régulièrement `data/` et `public/uploads/`.
+
+## Aperçu sans serveur
+
+Pour montrer une modification avant de la mettre en ligne :
+
+```bash
+npm run apercu
+```
+
+Le dossier `apercu/` (non versionné) contient une version du site qui fonctionne **sans serveur** : l'API est simulée dans le navigateur (`scripts/apercu/mock-api.js`) avec les pièces d'exemple. On peut la publier comme simple page web (par ex. un artefact claude.ai) et tout y essayer : catalogue, panier, paiement simulé, comptes clients, espace gérant (identifiant `gerant`, mot de passe `demo`). Aucun vrai paiement ni e-mail n'en part, et les données restent dans le navigateur de chacun.
+
+Si une nouvelle route est ajoutée dans `server.js`, ajoutez son équivalent simulé dans `scripts/apercu/mock-api.js`.
 
 ## Structure
 
 ```
-server.js            API (catalogue, paiement Stripe, webhook, espace vendeur)
-seed.js              pièces d'exemple
+server.js              API : catalogue, paiement Stripe + webhook, espace gérant, comptes clients, suivi
+mailer.js              e-mails (bienvenue, mot de passe oublié, confirmation, expédition)
+seed.js                pièces d'exemple chargées au premier démarrage
 public/
-  index.html         accueil (héros animé, recherche par moto, arrivages…)
-  catalogue.html     catalogue + filtres
-  piece.html         fiche pièce
-  admin.html         espace vendeur
-  succes.html / annule.html
-  css/style.css      design (noir/blanc, accent jaune #ffc000, typo Barlow Condensed)
-  js/                animations (GSAP + ScrollTrigger + Lenis) et logique des pages
-scripts/make-art.js  régénère les illustrations des pièces d'exemple
+  index.html           accueil (logo sur disque animé, recherche par moto, arrivages…)
+  catalogue.html       catalogue + filtres marque / modèle / année
+  piece.html           fiche pièce
+  compte.html          espace client (connexion, inscription, commandes, informations)
+  reinitialiser.html   nouveau mot de passe (lien reçu par e-mail)
+  admin.html           espace gérant
+  succes.html / annule.html / 404.html
+  css/style.css        design (noir/blanc, accent bleu T2G #00aeef, typo Barlow Condensed)
+  js/                  animations (GSAP + ScrollTrigger + Lenis) et logique des pages
+  img/                 logo, icônes, illustrations des pièces d'exemple
+scripts/make-art.js    régénère les illustrations des pièces d'exemple
+scripts/apercu/        fabrication de l'aperçu sans serveur
 ```
 
-À personnaliser : e-mail et téléphone de contact dans `public/js/app.js` (pied de page) et `public/index.html` (bandeau « rachat »).
+À personnaliser : e-mail et téléphone de contact dans `public/js/app.js` (pied de page), `public/index.html` (bandeau « rachat ») et `public/js/compte.js`.

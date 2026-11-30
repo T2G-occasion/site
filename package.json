@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "art": "node scripts/make-art.js"
+    "art": "node scripts/make-art.js",
+    "apercu": "node scripts/apercu/build.js"
   },
   "author": "",
   "dependencies": {
