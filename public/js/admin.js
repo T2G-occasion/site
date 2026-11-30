@@ -596,10 +596,19 @@
 
   /* ------------------------------ Vente sur place ---------------------------- */
   function renderCounter(pane) {
-    let lines = [];
+    let lines = [], company = null, vatModes = {}, done = null;
     const today = new Date().toISOString().slice(0, 10);
+    req('/api/admin/company').then(r => { company = r.company; vatModes = r.vatModes; }).catch(() => {});
     pane.innerHTML = `
-      <div class="editor">
+      <div class="toolbar seg cs-tabs" role="tablist">
+        <button type="button" data-cs-view="edit" class="is-active" role="tab">Saisie</button>
+        <button type="button" data-cs-view="preview" role="tab">Aperçu de la facture</button>
+      </div>
+      <div class="cs-preview" data-cs-preview hidden>
+        <div class="cs-preview-bar" data-cs-pbar></div>
+        <div class="tbl-wrap"><div class="inv-sheet" data-cs-sheet></div></div>
+      </div>
+      <div class="editor" data-cs-edit>
         <form class="form" data-counter novalidate>
           <p class="text-normal" style="font-size:15px;letter-spacing:.01em;margin:0">Pour une pièce vendue et remise en main propre (atelier, salon, retrait sur place). La facture prend <b style="font-weight:400">le numéro suivant</b>, dans la même série que les ventes du site, et la pièce est retirée du stock.</p>
           <fieldset class="fs">
@@ -630,6 +639,7 @@
           <div data-err></div>
           <div class="form-actions">
             <button class="btn btn-giallo" type="submit">${label('Valider la vente et créer la facture')}${ARROW}</button>
+            <button class="btn btn-outline" type="button" data-cs-view="preview">${label('Aperçu de la facture')}</button>
             <span class="cs-total">Total : <b data-cs-total>0,00 €</b></span>
           </div>
         </form>
@@ -643,6 +653,86 @@
       </div>`;
     const form = $('[data-counter]', pane), tbody = $('[data-cs-lines]', pane), results = $('[data-cs-results]', pane);
     const cents = v => Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 100);
+    const frDate = d => new Date(d.length === 10 ? d + 'T12:00:00' : d).toLocaleDateString('fr-FR');
+    // Données de la facture : brouillon (formulaire en cours) ou facture validée
+    const draftData = () => ({
+      draft: true, number: nextInvoiceNumber(), invoiceDate: today, saleDate: form.date.value || today,
+      customer: { name: form.name.value.trim(), email: form.email.value.trim(), phone: form.phone.value.trim(), line1: form.line1.value.trim(), postal: form.postal_code.value.trim(), city: form.city.value.trim() },
+      payment: (me.paymentMethods || {})[form.payment.value] || '',
+      lines: lines.map(l => ({ title: l.title || '', ref: l.ref || '', qty: parseInt(l.qty, 10) || 0, unit: cents(l.price), detail: l.detail || '' })),
+    });
+    const sheet = d => {
+      const co = company || {};
+      const vat = co.vatMode || 'franchise', normal = vat === 'normal';
+      const ht = c => Math.round(c / 1.2);
+      const total = d.lines.reduce((t, l) => t + l.unit * l.qty, 0);
+      const totalHT = d.lines.reduce((t, l) => t + ht(l.unit) * l.qty, 0);
+      const siren = String(co.siret || '').replace(/\D/g, '').slice(0, 9).replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3');
+      const sellerName = co.tradeName && co.tradeName !== co.name ? `${co.name} (${co.tradeName})` : (co.name || '');
+      const ids = `SIRET ${co.siret || ''}${co.rcsCity ? ` · RCS ${co.rcsCity} ${siren}` : ''}`;
+      const notes = String(co.legalNotes || '').replace(/[^.]*rétractation[^.]*\.\s*/gi, '').trim();
+      const c = d.customer, missing = [];
+      if (!c.name) missing.push('nom du client');
+      if (!c.line1 || !c.city) missing.push('adresse complète du client');
+      if (!d.lines.length) missing.push('au moins un article');
+      if (!d.payment) missing.push('moyen de paiement');
+      const rows = d.lines.map(l => normal
+        ? `<tr><td>${esc(l.title) || '<i class="ph">Désignation</i>'}${l.ref || l.detail ? `<small>${esc([l.ref ? 'Réf. ' + l.ref : '', l.detail].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="n">${l.qty}</td><td class="n">${euro(ht(l.unit))}</td><td class="n">20 %</td><td class="n">${euro(ht(l.unit) * l.qty)}</td></tr>`
+        : `<tr><td>${esc(l.title) || '<i class="ph">Désignation</i>'}${l.ref || l.detail ? `<small>${esc([l.ref ? 'Réf. ' + l.ref : '', l.detail].filter(Boolean).join(' · '))}</small>` : ''}</td><td class="n">${l.qty}</td><td class="n">${euro(l.unit)}</td><td class="n">${euro(l.unit * l.qty)}</td></tr>`).join('');
+      return `
+        ${d.draft ? '<div class="inv-wm">BROUILLON</div>' : ''}
+        <header class="inv-band"><img src="/img/logo-t2g-800.webp" alt="T2G" width="800" height="377"><div><b>FACTURE</b><span>N° ${esc(d.number)}${d.draft ? ' (provisoire)' : ''}</span></div></header>
+        <div class="inv-body">
+          ${d.draft && missing.length ? `<p class="inv-warn">À compléter avant validation : ${esc(missing.join(', '))}.</p>` : ''}
+          <div class="inv-parties">
+            <div><h4>Vendeur</h4><p><b>${esc(sellerName)}</b><br>${esc(co.legalForm || '')}${co.capital ? ' au capital de ' + esc(co.capital) : ''}<br>${esc(co.address || '')}<br>${esc(co.postalCode || '')} ${esc(co.city || '')}, France<br>${esc(ids)}${vat !== 'franchise' && co.vatNumber ? '<br>N° TVA ' + esc(co.vatNumber) : ''}${co.email || co.phone ? '<br>' + esc([co.email, co.phone].filter(Boolean).join(' · ')) : ''}</p></div>
+            <div><h4>Client</h4><p><b>${esc(c.name) || '<i class="ph">Nom du client</i>'}</b>${c.line1 ? '<br>' + esc(c.line1) : ''}${c.postal || c.city ? '<br>' + esc([c.postal, c.city].filter(Boolean).join(' ')) : ''}${c.line1 || c.city ? '<br>France' : ''}${c.email ? '<br>' + esc(c.email) : ''}${c.phone ? '<br>' + esc(c.phone) : ''}</p>
+              <h4>Livraison</h4><p>Remise en main propre</p></div>
+          </div>
+          <div class="inv-meta">
+            <div><h4>Date de facture</h4><p>${frDate(d.invoiceDate)}</p></div>
+            <div><h4>Date de vente</h4><p>${frDate(d.saleDate)}</p></div>
+            <div><h4>Commande</h4><p>${d.order ? 'N° ' + esc(d.order) : '—'}</p></div>
+            <div><h4>Paiement</h4><p>${esc(d.payment) || '<i class="ph">À choisir</i>'}</p></div>
+          </div>
+          <table class="inv-table"><thead><tr><th>Désignation</th><th class="n">Qté</th>${normal ? '<th class="n">P.U. HT</th><th class="n">TVA</th><th class="n">Total HT</th>' : '<th class="n">Prix unitaire</th><th class="n">Total</th>'}</tr></thead>
+            <tbody>${rows || `<tr><td colspan="${normal ? 5 : 4}"><i class="ph">Aucun article</i></td></tr>`}</tbody></table>
+          <div class="inv-foot">
+            <span class="inv-stamp">PAYÉE LE ${frDate(d.saleDate)}</span>
+            <div class="inv-totals">${normal ? `<div><span>Total HT</span><span>${euro(totalHT)}</span></div><div><span>TVA 20 %</span><span>${euro(total - totalHT)}</span></div>` : ''}<div class="g"><span>${normal ? 'Total TTC' : 'Total payé'}</span><span>${euro(total)}</span></div></div>
+          </div>
+          <div class="inv-legal"><p><b>${esc((vatModes[vat] || {}).mention || '')}</b></p><p>Facture acquittée : réglée intégralement le ${frDate(d.saleDate)}. Aucun escompte pour paiement anticipé.</p>${notes ? `<p>${esc(notes)}</p>` : ''}</div>
+        </div>
+        <footer class="inv-footer">${esc(co.name || '')} · ${esc(co.legalForm || '')}${co.capital ? ' au capital de ' + esc(co.capital) : ''} · ${esc(co.address || '')}, ${esc(co.postalCode || '')} ${esc(co.city || '')} · ${esc(ids)}</footer>`;
+    };
+    const showView = v => {
+      $$('[data-cs-view]', pane).forEach(b => b.classList.toggle('is-active', b.dataset.csView === v && b.closest('.cs-tabs')));
+      $('[data-cs-edit]', pane).hidden = v !== 'edit';
+      $('[data-cs-preview]', pane).hidden = v !== 'preview';
+      if (v === 'preview') {
+        const d = done || draftData();
+        const sh = $('[data-cs-sheet]', pane);
+        sh.innerHTML = sheet(d);
+        sh.style.zoom = Math.min(1, (sh.parentElement.clientWidth - 2) / 796); // A4 réduite sur petit écran
+        $('[data-cs-pbar]', pane).innerHTML = d.draft
+          ? `<p class="hint">Brouillon : la facture n'existe pas encore. Elle recevra son numéro définitif à la validation.</p>
+             <button type="button" class="btn btn-outline" data-cs-view="edit">${label('← Modifier')}</button>
+             <button type="button" class="btn btn-giallo" data-cs-submit>${label('Valider la vente et créer la facture')}${ARROW}</button>`
+          : `<p class="ok" style="margin:0">Facture ${esc(d.number)} enregistrée.</p>
+             <button type="button" class="btn btn-giallo" data-cs-print2>${label('Imprimer la facture')}${ARROW}</button>
+             <button type="button" class="btn btn-outline" data-cs-pdf2>${label('Télécharger le PDF')}</button>
+             <button type="button" class="btn btn-ghost" data-cs-new2>Nouvelle vente</button>`;
+      }
+      scrollTo({ top: $('.cs-tabs', pane).getBoundingClientRect().top + scrollY - 90 });
+    };
+    pane.addEventListener('click', e => {
+      const v = e.target.closest('[data-cs-view]');
+      if (v) { if (v.dataset.csView === 'preview' && done && (lines.length || form.name.value)) done = null; return showView(v.dataset.csView); }
+      if (e.target.closest('[data-cs-submit]')) { showView('edit'); form.requestSubmit(); }
+      if (e.target.closest('[data-cs-print2]')) printPdf(`/api/admin/orders/${done.id}/invoice.pdf`);
+      if (e.target.closest('[data-cs-pdf2]')) download(`/api/admin/orders/${done.id}/invoice.pdf`, `Facture-${done.number}.pdf`);
+      if (e.target.closest('[data-cs-new2]')) renderCounter(pane);
+    });
     const draw = () => {
       tbody.innerHTML = lines.map((l, i) => `
         <tr data-i="${i}">
@@ -696,10 +786,14 @@
           date: form.date.value, payment: form.payment.value, sendEmail: form.sendEmail.checked,
         });
         const o = r.order;
+        const snap = draftData();
+        done = { ...snap, draft: false, id: o.id, number: o.invoice.number, order: o.id.slice(0, 8).toUpperCase(),
+          lines: o.items.map(i => { const pp = parts.find(x => x.id === i.id); return { title: i.title, ref: i.ref, qty: i.qty, unit: i.price, detail: pp ? `${pp.brand} ${pp.model} ${pp.yearFrom === pp.yearTo ? pp.yearFrom : pp.yearFrom + '–' + pp.yearTo} · ${pp.condition}` : '' }; }) };
         [parts, orders] = await Promise.all([req('/api/admin/parts'), req('/api/admin/orders')]);
         $('[data-cs-done]', pane).innerHTML = `
           <p class="ok" style="margin:0">Vente enregistrée : facture <b style="font-weight:400">${esc(o.invoice.number)}</b> (${euro(o.total)})${r.emailed ? (r.emailSimulated ? ', e-mail simulé (e-mails non configurés)' : ', envoyée au client par e-mail') : ''}.</p>
-          <button type="button" class="btn btn-giallo btn-block" data-cs-print>${label('Imprimer la facture')}${ARROW}</button>
+          <button type="button" class="btn btn-giallo btn-block" data-cs-view="preview">${label('Voir la facture')}${ARROW}</button>
+          <button type="button" class="btn btn-outline btn-block" data-cs-print>${label('Imprimer la facture')}</button>
           <button type="button" class="btn btn-outline btn-block" data-cs-pdf>${label('Télécharger le PDF')}</button>
           <button type="button" class="btn btn-ghost" data-cs-new>Nouvelle vente</button>`;
         $('[data-cs-print]', pane).addEventListener('click', () => printPdf(`/api/admin/orders/${o.id}/invoice.pdf`));
@@ -707,7 +801,7 @@
         $('[data-cs-new]', pane).addEventListener('click', () => renderCounter(pane));
         form.reset(); form.date.value = today; lines = []; draw(); out.innerHTML = '';
         toast(`Facture ${o.invoice.number} créée`);
-        if (innerWidth < 1000) $('[data-cs-done]', pane).scrollIntoView({ behavior: 'smooth' });
+        showView('preview');
       } catch (err) { out.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
       btn.disabled = false;
     });
