@@ -21,6 +21,8 @@ const SHIP_COUNTRIES = (process.env.SHIP_COUNTRIES || 'FR,BE,LU,CH,DE,ES,IT,NL,P
 
 const stripe = STRIPE_SECRET_KEY ? require('stripe')(STRIPE_SECRET_KEY) : null;
 const mailer = require('./mailer')({ baseUrl: BASE_URL });
+const invoices = require('./invoices');
+const JSZip = require('jszip');
 const RESET_MINUTES = 60;
 
 const DATA_DIR = path.join(__dirname, 'data');
@@ -55,6 +57,7 @@ const db = {
 db.load();
 db.data.customers ??= [];
 db.data.subscribers ??= [];
+db.data.company ??= { ...invoices.DEFAULT_COMPANY };
 
 const CATEGORIES = [
   'Moteur', 'Échappement', 'Freinage', 'Carénage', 'Éclairage', 'Électricité',
@@ -304,11 +307,13 @@ function fulfillOrder(sessionId, session) {
     const p = db.data.parts.find(x => x.id === it.id);
     if (p) p.stock = Math.max(0, p.stock - it.qty);
   }
+  invoices.issueInvoice(db, order, Object.fromEntries(db.data.parts.map(p => [p.id, p])));
   db.save();
-  console.log(`✓ Commande payée ${order.id} — ${(order.total / 100).toFixed(2)} €`);
+  console.log(`✓ Commande payée ${order.id} — ${(order.total / 100).toFixed(2)} € — facture ${order.invoice.number}`);
   // Pas d'e-mail pour une commande de démonstration passée sans compte (adresse fictive)
   if (order.customer.email && !(order.demo && !order.customerId)) {
-    mailer.orderConfirmation(order)
+    invoices.renderPdf(order.invoice)
+      .then(pdf => mailer.orderConfirmation(order, pdf))
       .then(() => { order.confirmationSentAt = new Date().toISOString(); db.save(); })
       .catch(e => console.error('E-mail de confirmation de commande :', e.message));
   }
@@ -588,6 +593,7 @@ const ordersOf = c => db.data.orders
     number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items,
     subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, shipment: shipmentOf(o),
     address: o.customer?.address || null, demo: !!o.demo,
+    invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null,
   }));
 
 const clientAttempts = new Map();
@@ -814,6 +820,104 @@ app.delete('/api/admin/subscribers/:email', requireAdmin, (req, res) => {
   if (c) c.newsletter = false;
   db.save();
   res.json({ ok: true });
+});
+
+/* -------------------------------- Factures -------------------------------- */
+const partsIndex = () => Object.fromEntries(db.data.parts.map(p => [p.id, p]));
+const sendPdf = (res, buf, filename) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(buf);
+};
+// Commandes payées avant l'arrivée des factures : on les facture dans l'ordre chronologique
+(() => {
+  const todo = db.data.orders.filter(o => o.status === 'paid' && !o.invoice).sort((a, b) => (a.paidAt || a.createdAt).localeCompare(b.paidAt || b.createdAt));
+  if (!todo.length) return;
+  const idx = partsIndex();
+  todo.forEach(o => invoices.issueInvoice(db, o, idx));
+  db.save();
+  console.log(`  Factures      →  ${todo.length} facture(s) émise(s) pour des commandes déjà payées`);
+})();
+
+// Informations de l'entreprise (onglet « Mon entreprise »)
+app.get('/api/admin/company', requireAdmin, (req, res) => res.json({ company: db.data.company, vatModes: invoices.VAT_MODES }));
+app.put('/api/admin/company', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const str = (k, n = 120) => String(b[k] ?? '').trim().slice(0, n);
+  const co = {
+    name: str('name'), tradeName: str('tradeName'), legalForm: str('legalForm', 40), capital: str('capital', 40),
+    address: str('address'), postalCode: str('postalCode', 12), city: str('city', 80), siret: str('siret', 20),
+    rcsCity: str('rcsCity', 60), vatMode: invoices.VAT_MODES[b.vatMode] ? b.vatMode : 'franchise', vatNumber: str('vatNumber', 30),
+    email: str('email'), phone: str('phone', 30), legalNotes: str('legalNotes', 1200),
+  };
+  const missing = [['name', 'Dénomination'], ['legalForm', 'Forme juridique'], ['address', 'Adresse'], ['postalCode', 'Code postal'], ['city', 'Ville'], ['siret', 'SIRET']].filter(([k]) => !co[k]).map(([, l]) => l);
+  if (missing.length) return res.status(400).json({ error: 'À compléter : ' + missing.join(', ') });
+  if (co.siret.replace(/\s/g, '').length !== 14 || /\D/.test(co.siret.replace(/\s/g, ''))) return res.status(400).json({ error: 'Le SIRET doit comporter 14 chiffres' });
+  if (co.vatMode !== 'franchise' && !co.vatNumber) return res.status(400).json({ error: 'Indiquez votre numéro de TVA intracommunautaire pour ce régime' });
+  db.data.company = co;
+  db.save();
+  res.json({ ok: true, company: co });
+});
+// Facture d'exemple avec les informations actuelles (rien n'est numéroté ni enregistré)
+app.get('/api/admin/invoices/sample.pdf', requireAdmin, async (req, res) => {
+  const fake = { data: { company: db.data.company, invoiceSeq: {} } };
+  const order = {
+    id: 'exemple0-0000', status: 'paid', paidAt: new Date().toISOString(), shipping: 0,
+    items: db.data.parts.slice(0, 2).map(p => ({ id: p.id, title: p.title, ref: p.ref, price: p.price, qty: 1 })),
+    customer: { name: 'Client Exemple', email: 'client@exemple.fr', address: { line1: '1 rue de l\'Exemple', postal_code: '75001', city: 'Paris', country: 'FR' } },
+  };
+  invoices.issueInvoice(fake, order, partsIndex());
+  order.invoice.number = 'F-EXEMPLE';
+  sendPdf(res, await invoices.renderPdf(order.invoice), 'Facture-exemple.pdf');
+});
+app.get('/api/admin/orders/:id/invoice.pdf', requireAdmin, async (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.invoice) return res.status(404).json({ error: 'Facture introuvable' });
+  sendPdf(res, await invoices.renderPdf(o.invoice), `Facture-${o.invoice.number}.pdf`);
+});
+app.get('/api/admin/orders/:id/credit.pdf', requireAdmin, async (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.creditNote) return res.status(404).json({ error: 'Avoir introuvable' });
+  sendPdf(res, await invoices.renderPdf(o.creditNote, 'credit'), `Avoir-${o.creditNote.number}.pdf`);
+});
+// Avoir (remboursement) : annule la facture. Le remboursement lui-même se fait dans Stripe.
+app.post('/api/admin/orders/:id/credit', requireAdmin, (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.invoice) return res.status(400).json({ error: 'Cette commande n\'a pas de facture' });
+  if (o.creditNote) return res.status(400).json({ error: 'Un avoir existe déjà pour cette commande' });
+  invoices.issueCreditNote(db, o, req.body?.reason);
+  if (req.body?.restock) for (const it of o.items) { const p = db.data.parts.find(x => x.id === it.id); if (p) p.stock += it.qty; }
+  o.refundedAt = new Date().toISOString();
+  db.save();
+  res.json({ ok: true, creditNote: o.creditNote });
+});
+// Export comptable : toutes les factures et avoirs d'un mois (ZIP de PDF + journal des ventes)
+app.get('/api/admin/invoices/export', requireAdmin, async (req, res) => {
+  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : new Date().toISOString().slice(0, 7);
+  const entries = [];
+  for (const o of db.data.orders) {
+    if (o.invoice && o.invoice.date.startsWith(month)) entries.push({ kind: 'invoice', doc: o.invoice });
+    if (o.creditNote && o.creditNote.date.startsWith(month)) entries.push({ kind: 'credit', doc: o.creditNote });
+  }
+  entries.sort((a, b) => a.doc.date.localeCompare(b.doc.date) || a.doc.number.localeCompare(b.doc.number));
+  const zip = new JSZip();
+  zip.file(`journal-des-ventes-${month}.csv`, invoices.salesJournalCsv(entries));
+  for (const e of entries) zip.file(`${e.kind === 'credit' ? 'Avoir' : 'Facture'}-${e.doc.number}.pdf`, await invoices.renderPdf(e.doc, e.kind));
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="factures-T2G-${month}.zip"`);
+  res.setHeader('X-Count', String(entries.length));
+  res.send(buf);
+});
+// Le client télécharge sa facture depuis « Mes commandes »
+app.get('/api/account/orders/:number/:kind.pdf', requireClient, async (req, res) => {
+  const c = req.customer;
+  const o = db.data.orders.find(x => x.status === 'paid' && x.id.slice(0, 8).toUpperCase() === String(req.params.number).toUpperCase()
+    && (x.customerId === c.id || normEmail(x.customer?.email) === c.email));
+  const d = req.params.kind === 'avoir' ? o?.creditNote : req.params.kind === 'facture' ? o?.invoice : null;
+  if (!d) return res.status(404).json({ error: 'Document introuvable' });
+  sendPdf(res, await invoices.renderPdf(d, req.params.kind === 'avoir' ? 'credit' : 'invoice'), `${req.params.kind === 'avoir' ? 'Avoir' : 'Facture'}-${d.number}.pdf`);
 });
 
 app.use((err, req, res, next) => {

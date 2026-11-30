@@ -644,3 +644,4 @@ button { background: none; border: 0; cursor: pointer; }
 .acc-track > div { display: grid; gap: 2px; }
 .acc-tn { font-size: 22px; letter-spacing: .08em; }
 @media (max-width: 560px) { .acc-track .btn { width: 100%; justify-content: space-between; } }
+.acc-docs { display: flex; gap: 16px; flex-wrap: wrap; border-top: 1px solid #e1e1e1; padding-top: 12px; }

@@ -68,6 +68,15 @@ Remplissez les lignes `SMTP_*` et `MAIL_FROM` du fichier `.env` avec les accès 
 
 Au démarrage, la ligne « E-mails → SMTP … » confirme la configuration. Sans configuration, les e-mails s'affichent dans la console du serveur (pratique pour tester). Pour éviter les courriers indésirables, déclarez votre domaine chez le fournisseur (enregistrements SPF/DKIM).
 
+## Factures et avoirs
+
+- **Émission automatique** : à chaque paiement, une facture PDF est créée (numérotation continue `F-2026-0001`, `F-2026-0002`…), jointe à l'e-mail de confirmation et téléchargeable par le client dans « Mon compte → Mes commandes ».
+- **Contenu figé** : une facture émise ne change plus, même si les informations de l'entreprise sont modifiées ensuite. Date de facture = date d'émission ; date de vente = date du paiement.
+- **Espace gérant → Mon entreprise** : dénomination, forme, capital, siège, SIRET, RCS, régime de TVA (franchise art. 293 B, biens d'occasion art. 297 A, ou TVA 20 %), mentions de bas de facture, et « Voir une facture d'exemple ». Pré-rempli avec les informations de T2G (SAS, Ivry-la-Bataille, RCS Évreux).
+- **Espace gérant → Commandes** : bouton « Facture … · PDF » sur chaque commande ; « Rembourser cette commande (avoir) » crée un avoir `A-2026-0001` qui annule la facture (le remboursement d'argent se fait dans Stripe) et peut remettre les pièces en vente ; « Exporter pour le comptable (ZIP) » donne les PDF du mois et le journal des ventes (CSV).
+- **Espace gérant → Articles** : chaque pièce vendue affiche le numéro de sa ou ses factures (cliquable).
+- Les commandes payées avant la mise en place des factures reçoivent leur facture au démarrage du serveur.
+
 ## Nouveaux arrivages (abonnés)
 
 - **Inscription** : formulaire « Nouveaux arrivages » en bas de chaque page, ou case « me prévenir des nouveaux arrivages » dans le compte client. L'abonné reçoit un e-mail de confirmation avec un lien de désinscription.
@@ -121,8 +130,9 @@ Si une nouvelle route est ajoutée dans `server.js`, ajoutez son équivalent sim
 ## Structure
 
 ```
-server.js              API : catalogue, paiement Stripe + webhook, espace gérant, comptes clients, suivi
+server.js              API : catalogue, paiement Stripe + webhook, espace gérant, comptes clients, suivi, factures
 mailer.js              e-mails (bienvenue, mot de passe oublié, confirmation, expédition)
+invoices.js            factures et avoirs : numérotation, contenu figé, PDF, journal des ventes
 seed.js                pièces d'exemple chargées au premier démarrage
 public/
   index.html           accueil (logo sur disque animé, recherche par moto, arrivages…)

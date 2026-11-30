@@ -28,7 +28,7 @@
   } : null;
   const ordersOf = c => db.orders.filter(o => o.status === 'paid' && o.customerId === c.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(o => ({ number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, shipment: shipmentOf(o), address: o.customer?.address || null, demo: true }));
+    .map(o => ({ number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, shipment: shipmentOf(o), invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null, address: o.customer?.address || null, demo: true }));
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota : on garde en mémoire */ } };
   const isAdmin = () => { try { return sessionStorage.getItem('t2g_preview_admin') === '1'; } catch { return false; } };
@@ -50,7 +50,13 @@
     if (c) { order.customerId = c.id; order.customer = { name: c.firstName + ' ' + c.lastName, email: c.email, phone: c.phone, address: c.address }; }
     else order.customer = { name: 'Client démo', email: 'demo@exemple.fr', phone: '06 00 00 00 00', address: { line1: '12 rue des Pistons', postal_code: '69000', city: 'Lyon', country: 'FR' } };
     for (const it of order.items) { const p = db.parts.find(x => x.id === it.id); if (p) p.stock = Math.max(0, p.stock - it.qty); }
+    // Facture (aperçu : numéro et montants seulement, le PDF est fabriqué par le vrai serveur)
+    const y = new Date().getFullYear(); db.invoiceSeq ??= {}; db.invoiceSeq[y] = (db.invoiceSeq[y] || 0) + 1;
+    order.invoice = { number: `F-${y}-${String(db.invoiceSeq[y]).padStart(4, '0')}`, date: order.paidAt, saleDate: order.paidAt, totalTTC: order.total };
   }
+  const COMPANY = { name: 'T2G', tradeName: 'T2G PIECES MOTO', legalForm: 'SAS', capital: '1 000 €', address: '14 B rue d\u2019Ezy', postalCode: '27540', city: 'Ivry-la-Bataille', siret: '130 808 942 00010', rcsCity: 'Évreux', vatMode: 'franchise', vatNumber: '', email: '', phone: '', legalNotes: 'Pièces d\u2019occasion contrôlées avant expédition. Garantie légale de conformité et garantie des vices cachés. Droit de rétractation de 14 jours à compter de la réception.' };
+  const VAT_MODES = { franchise: { label: 'Franchise de TVA', mention: 'TVA non applicable, art. 293 B du CGI.' }, marge: { label: 'Biens d\u2019occasion (TVA sur la marge)', mention: 'Régime particulier – Biens d\u2019occasion (art. 297 A du CGI).' }, normal: { label: 'TVA au taux normal (20 %)', mention: 'TVA au taux normal de 20 % incluse.' } };
+  const NO_PDF = () => json({ error: 'Aperçu : les PDF (factures, avoirs, export) sont fabriqués par le vrai serveur, pas dans cet aperçu.' }, 501);
 
   async function partFromForm(fd, existing = {}) {
     const g = k => (fd.get(k) ?? '').toString().trim();
@@ -221,7 +227,7 @@
     if ((m = path.match(/^\/api\/order\/(.+)$/))) {
       const o = db.orders.find(x => x.sessionId === decodeURIComponent(m[1]));
       if (!o) return json({ error: 'Commande introuvable' }, 404);
-      return json({ number: o.id.slice(0, 8).toUpperCase(), status: o.status, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, email: o.customer?.email, demo: true, confirmationEmail: !!o.customerId });
+      return json({ number: o.id.slice(0, 8).toUpperCase(), status: o.status, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, email: o.customer?.email, demo: true, invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null, confirmationEmail: !!o.customerId });
     }
     if (path === '/api/admin/login') {
       const okUser = String(body.username || '').trim().toLowerCase() === db.admin.user.toLowerCase();
@@ -255,6 +261,23 @@
       if (errors.length) return json({ error: errors.join(' · ') }, 400);
       if (ref) part.ref = ref;
       db.parts[i] = part; save(); return json(part);
+    }
+    if (/\.pdf$|\/invoices\/export$/.test(path)) return NO_PDF();
+    if (path === '/api/admin/company') {
+      db.company ??= { ...COMPANY };
+      if (method === 'PUT') {
+        if (String(body.siret || '').replace(/\s/g, '').length !== 14) return json({ error: 'Le SIRET doit comporter 14 chiffres' }, 400);
+        db.company = { ...db.company, ...body }; save();
+      }
+      return json({ ok: true, company: db.company, vatModes: VAT_MODES });
+    }
+    if ((m = path.match(/^\/api\/admin\/orders\/([^/]+)\/credit$/))) {
+      const o = db.orders.find(x => x.id === m[1]);
+      if (!o?.invoice || o.creditNote) return json({ error: 'Avoir impossible pour cette commande' }, 400);
+      const y = new Date().getFullYear(); db.creditSeq ??= {}; db.creditSeq[y] = (db.creditSeq[y] || 0) + 1;
+      o.creditNote = { number: `A-${y}-${String(db.creditSeq[y]).padStart(4, '0')}`, date: new Date().toISOString(), invoiceNumber: o.invoice.number };
+      if (body.restock) o.items.forEach(it => { const p = db.parts.find(x => x.id === it.id); if (p) p.stock += it.qty; });
+      save(); return json({ ok: true, creditNote: o.creditNote });
     }
     if (path.startsWith('/api/admin/subscribers')) {
       const list = db.subscribers.map(x => ({ email: x.email, firstName: '', lastName: '', source: 'Pied de page', createdAt: x.createdAt, unsubscribeUrl: 'desinscription.html#?token=' + x.token }));

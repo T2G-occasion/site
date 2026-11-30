@@ -69,7 +69,7 @@
     const online = parts.filter(p => p.status === 'active' && p.stock > 0);
     const paid = orders.filter(o => o.status === 'paid');
     const month = new Date().toISOString().slice(0, 7);
-    const revenue = paid.filter(o => (o.paidAt || o.createdAt).startsWith(month)).reduce((s, o) => s + o.total, 0);
+    const revenue = paid.filter(o => !o.creditNote && (o.paidAt || o.createdAt).startsWith(month)).reduce((s, o) => s + o.total, 0);
     const toShip = paid.filter(o => !o.shippedAt).length;
     root.innerHTML = `
       <div class="adm"><div class="container">
@@ -93,13 +93,14 @@
           <button data-tab="orders" class="${tab === 'orders' ? 'is-active' : ''}">Commandes${toShip ? ` (${toShip} à expédier)` : ''}</button>
           <button data-tab="customers" class="${tab === 'customers' ? 'is-active' : ''}">Clients (${customers.length})</button>
           <button data-tab="subscribers" class="${tab === 'subscribers' ? 'is-active' : ''}">Abonnés (${subscribers.length})</button>
+          <button data-tab="company" class="${tab === 'company' ? 'is-active' : ''}">Mon entreprise</button>
           <button data-tab="account" class="${tab === 'account' ? 'is-active' : ''}">Mon compte</button>
           <button data-tab="form" class="new ${tab === 'form' ? 'is-active' : ''}">${editing?.id ? '✎ Modifier l\'article' : '+ Nouvel article'}</button>
         </nav>
         <div data-pane></div>
       </div></div>`;
     const pane = $('[data-pane]');
-    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, subscribers: renderSubscribers, account: renderAccount })[tab](pane);
+    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, subscribers: renderSubscribers, company: renderCompany, account: renderAccount })[tab](pane);
     if (T2G.hasGsap && !T2G.reduce) gsap.fromTo(pane, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .5, ease: 'expo.out' });
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); scrollTo({ top: 0 }); }));
     $('[data-logout]').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); me = null; renderLogin('Vous êtes déconnecté.'); });
@@ -107,6 +108,11 @@
 
   /* -------------------------------- Articles ------------------------------ */
   const statusOf = p => (p.stock <= 0 ? 'sold' : p.status === 'active' ? 'online' : 'hidden');
+  // Ventes d'une pièce : une pastille cliquable par facture (la plus récente d'abord)
+  function salesPill(p) {
+    const sold = orders.filter(x => x.invoice && x.items.some(i => i.id === p.id)).sort((a, b) => b.invoice.date.localeCompare(a.invoice.date));
+    return sold.map(o => `<button type="button" class="pill inv-pill" data-part-inv="${esc(o.id)}" title="Télécharger la facture${o.creditNote ? ' (remboursée, avoir ' + esc(o.creditNote.number) + ')' : ''}">${o.creditNote ? '<s>' : ''}${esc(o.invoice.number)}${o.creditNote ? '</s>' : ''} · PDF</button>`).join('');
+  }
   function renderList(pane) {
     if (!parts.length) {
       pane.innerHTML = `<div class="empty"><p class="t-h">Aucun article</p><button class="btn btn-giallo" data-goto-form>${label('Publier mon premier article')}${ARROW}</button></div>`;
@@ -141,7 +147,7 @@
           <td class="c-moto">${esc(p.brand)} ${esc(p.model)}<br><span class="muted t-caption">${years(p)}</span></td>
           <td style="white-space:nowrap">${euro(p.price)}</td>
           <td class="c-stock">${p.stock}</td>
-          <td>${st === 'sold' ? '<span class="pill">Vendu</span>' : st === 'online' ? '<span class="pill on">En ligne</span>' : '<span class="pill">Masqué</span>'}</td>
+          <td>${st === 'sold' ? '<span class="pill">Vendu</span>' : st === 'online' ? '<span class="pill on">En ligne</span>' : '<span class="pill">Masqué</span>'}${salesPill(p)}</td>
           <td class="c-act"><div class="actions">
             <button data-act="edit">Modifier</button>
             <button data-act="dup">Dupliquer</button>
@@ -156,6 +162,8 @@
     $('[data-q]', pane).addEventListener('input', e => { listFilter.q = e.target.value; draw(); });
     $('[data-st]', pane).addEventListener('change', e => { listFilter.status = e.target.value; draw(); });
     rows.addEventListener('click', async e => {
+      const inv = e.target.closest('[data-part-inv]');
+      if (inv) { const o = orders.find(x => x.id === inv.dataset.partInv); return download(`/api/admin/orders/${o.id}/invoice.pdf`, `Facture-${o.invoice.number}.pdf`); }
       const b = e.target.closest('[data-act]'); if (!b) return;
       const p = parts.find(x => x.id === b.closest('tr').dataset.id);
       const act = b.dataset.act;
@@ -358,6 +366,12 @@
         <button data-of="shipped" class="${orderFilter === 'shipped' ? 'is-active' : ''}">Expédiées (${shipped.length})</button>
         <button data-of="all" class="${orderFilter === 'all' ? 'is-active' : ''}">Toutes (${paid.length})</button>
       </div>
+      <div class="inv-export">
+        <label>Factures et avoirs du mois
+          <select data-month>${invoiceMonths().map(m => `<option value="${m}">${new Date(m + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</option>`).join('')}</select>
+        </label>
+        <button class="btn btn-outline" type="button" data-export-inv>${label('Exporter pour le comptable (ZIP)')}</button>
+      </div>
       ${!me.mailConfigured ? `<p class="banner-demo" style="margin:0 0 16px">E-mails non configurés : les avis d'expédition sont affichés dans la console du serveur au lieu de partir. Voir « Configurer l'envoi des e-mails » dans le README.</p>` : ''}
       ${list.length ? '' : `<p class="muted" style="padding:32px 0">${orderFilter === 'toship' ? 'Tout est expédié 👍' : 'Aucune commande.'}</p>`}
       ${list.map(o => {
@@ -365,11 +379,28 @@
         return `
         <article class="order" data-order="${esc(o.id)}">
           <header>
-            <div><span class="t-h-sm">N° ${esc(o.id.slice(0, 8).toUpperCase())}</span> ${o.demo ? '<span class="pill">Démo</span>' : ''} ${o.customerId ? '<span class="pill">Client inscrit</span>' : ''} ${o.shippedAt ? '<span class="pill on">Expédiée</span>' : '<span class="pill warn">À expédier</span>'}</div>
+            <div><span class="t-h-sm">N° ${esc(o.id.slice(0, 8).toUpperCase())}</span> ${o.demo ? '<span class="pill">Démo</span>' : ''} ${o.customerId ? '<span class="pill">Client inscrit</span>' : ''} ${o.creditNote ? '<span class="pill">Remboursée</span>' : o.shippedAt ? '<span class="pill on">Expédiée</span>' : '<span class="pill warn">À expédier</span>'}</div>
             <div class="t-h-sm">${euro(o.total)}</div>
           </header>
           <p class="muted">Payée le ${new Date(o.paidAt || o.createdAt).toLocaleString('fr-FR')}${o.confirmationSentAt ? ' · e-mail de confirmation envoyé' : ''}</p>
-          <p>${o.items.map(i => `${esc(i.ref)} — ${esc(i.title)} × ${i.qty} (${euro(i.price * i.qty)})`).join('<br>')}</p>
+          <div class="order-items">
+            <p>${o.items.map(i => `${esc(i.ref)} — ${esc(i.title)} × ${i.qty} (${euro(i.price * i.qty)})`).join('<br>')}</p>
+            <div class="inv-docs">
+              ${o.invoice ? `<button type="button" class="inv-link" data-pdf="invoice">Facture ${esc(o.invoice.number)} · PDF</button>` : ''}
+              ${o.creditNote ? `<button type="button" class="inv-link" data-pdf="credit">Avoir ${esc(o.creditNote.number)} · PDF</button>` : ''}
+            </div>
+          </div>
+          ${o.invoice && !o.creditNote ? `
+          <details class="credit-box">
+            <summary>Rembourser cette commande (avoir)</summary>
+            <form data-creditform novalidate>
+              <p class="hint">1. Remboursez d'abord le client depuis votre tableau de bord Stripe (Paiements → la commande → Rembourser). 2. Émettez ici l'avoir : il annule la facture ${esc(o.invoice.number)} dans votre comptabilité.</p>
+              <label>Motif (facultatif)<input name="reason" maxlength="300" placeholder="Ex. pièce non conforme, retour sous 14 jours"></label>
+              <label class="ship-notify"><input type="checkbox" name="restock" checked> Remettre les pièces en vente (stock +1)</label>
+              <div class="ship-actions"><button class="btn btn-outline" type="submit">${label('Émettre l\'avoir')}</button></div>
+              <div data-msg></div>
+            </form>
+          </details>` : ''}
           <p><b style="font-weight:400">${esc(o.customer?.name || '')}</b> · ${esc(o.customer?.email || '')} ${o.customer?.phone ? '· ' + esc(o.customer.phone) : ''}<br>
           ${a ? esc([a.line1, a.line2, `${a.postal_code || ''} ${a.city || ''}`, a.country].filter(Boolean).join(', ')) : '<span class="muted">Adresse non renseignée</span>'}</p>
           ${o.shippedAt ? `
@@ -402,8 +433,28 @@
         } catch (err) { out.innerHTML = `<p class="err">${esc(err.message)}</p>`; btn.disabled = false; }
       });
     });
+    $$('[data-creditform]', pane).forEach(f => f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const id = f.closest('[data-order]').dataset.order, btn = $('.btn', f);
+      if (!confirmTwice(btn, 'Confirmer l\'avoir ?')) return;
+      btn.disabled = true;
+      try {
+        const r = await jsonReq('/api/admin/orders/' + id + '/credit', 'POST', { reason: f.reason.value, restock: f.restock.checked });
+        toast(`Avoir ${r.creditNote.number} émis`); await refresh();
+      } catch (err) { $('[data-msg]', f).innerHTML = `<p class="err">${esc(err.message)}</p>`; btn.disabled = false; }
+    }));
+    $('[data-export-inv]', pane)?.addEventListener('click', async () => {
+      const m = $('[data-month]', pane).value;
+      await download(`/api/admin/invoices/export?month=${m}`, `factures-T2G-${m}.zip`, 'Export téléchargé');
+    });
     pane.addEventListener('click', async e => {
       const art = e.target.closest('[data-order]'); if (!art) return;
+      const pdf = e.target.closest('[data-pdf]');
+      if (pdf) {
+        const o = orders.find(x => x.id === art.dataset.order), credit = pdf.dataset.pdf === 'credit';
+        const d = credit ? o.creditNote : o.invoice;
+        return download(`/api/admin/orders/${o.id}/${credit ? 'credit' : 'invoice'}.pdf`, `${credit ? 'Avoir' : 'Facture'}-${d.number}.pdf`);
+      }
       if (e.target.closest('[data-edit-ship]')) { $('[data-shipinfo]', art).hidden = true; $('[data-editbox]', art).hidden = false; }
       if (e.target.closest('[data-cancel-edit]')) { $('[data-shipinfo]', art).hidden = false; $('[data-editbox]', art).hidden = true; }
       const un = e.target.closest('[data-unship]');
@@ -412,6 +463,25 @@
         try { await jsonReq('/api/admin/orders/' + art.dataset.order, 'PATCH', { shipped: false }); toast('Commande repassée « à expédier »'); await refresh(); } catch (err) { toast(err.message); }
       }
     });
+  }
+  // Mois ayant des factures ou avoirs (le plus récent en premier), mois en cours inclus
+  function invoiceMonths() {
+    const set = new Set([new Date().toISOString().slice(0, 7)]);
+    orders.forEach(o => { if (o.invoice) set.add(o.invoice.date.slice(0, 7)); if (o.creditNote) set.add(o.creditNote.date.slice(0, 7)); });
+    return [...set].sort().reverse();
+  }
+  // Téléchargement d'un fichier protégé (cookie de session) : fetch → fichier
+  async function download(url, filename, okMsg) {
+    try {
+      const r = await fetch(url);
+      if (r.status === 401) return renderLogin('Votre session a expiré, reconnectez-vous.');
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Téléchargement impossible');
+      const href = URL.createObjectURL(await r.blob());
+      const a = Object.assign(document.createElement('a'), { href, download: filename });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(href), 4000);
+      if (okMsg) toast(okMsg);
+    } catch (err) { toast(err.message); }
   }
   // Double clic de confirmation (pas de boîte de dialogue)
   function confirmTwice(btn, text) {
@@ -494,6 +564,69 @@
         setTimeout(() => URL.revokeObjectURL(url), 2000);
         toast(`${subscribers.length} adresse(s) exportée(s)`);
       } catch (err) { toast(err.message); }
+    });
+  }
+
+  /* ------------------------------ Mon entreprise ---------------------------- */
+  async function renderCompany(pane) {
+    pane.innerHTML = '<p class="muted">Chargement…</p>';
+    const { company: c, vatModes } = await req('/api/admin/company');
+    const f = (name, lab, extra = '', cls = 's3') => `<label class="${cls}">${lab}<input name="${name}" value="${esc(c[name] || '')}" ${extra}></label>`;
+    pane.innerHTML = `
+      <div class="editor">
+        <form class="form" data-company novalidate>
+          <fieldset class="fs">
+            <legend>Identité de l'entreprise</legend>
+            ${f('name', 'Dénomination *', 'required')}
+            ${f('tradeName', 'Nom commercial')}
+            ${f('legalForm', 'Forme juridique *', 'required placeholder="SAS"', 's2 wide')}
+            ${f('capital', 'Capital social', 'placeholder="1 000 €"', 's2 wide')}
+            ${f('siret', 'SIRET (14 chiffres) *', 'required inputmode="numeric"', 's2 wide')}
+            ${f('rcsCity', 'Ville du RCS', 'placeholder="Évreux"', 's2 wide')}
+          </fieldset>
+          <fieldset class="fs">
+            <legend>Siège social</legend>
+            ${f('address', 'Adresse *', 'required', 's6')}
+            ${f('postalCode', 'Code postal *', 'required inputmode="numeric"', 's2 wide')}
+            ${f('city', 'Ville *', 'required', 's2 wide')}
+          </fieldset>
+          <fieldset class="fs">
+            <legend>TVA</legend>
+            <label class="s3">Régime<select name="vatMode">${Object.entries(vatModes).map(([k, v]) => `<option value="${k}" ${c.vatMode === k ? 'selected' : ''}>${esc(v.label)}</option>`).join('')}</select></label>
+            ${f('vatNumber', 'N° de TVA intracommunautaire', 'placeholder="Inutile en franchise"')}
+            <p class="s6 hint" data-vat-mention></p>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>Contact et mentions (facultatif)</legend>
+            ${f('email', 'E-mail affiché sur les factures', 'type="email"')}
+            ${f('phone', 'Téléphone affiché')}
+            <label class="s6">Mentions en bas de facture<textarea name="legalNotes">${esc(c.legalNotes || '')}</textarea></label>
+          </fieldset>
+          <div data-err></div>
+          <div class="form-actions">
+            <button class="btn btn-giallo" type="submit">${label('Enregistrer')}${ARROW}</button>
+            <button class="btn btn-outline" type="button" data-sample>${label('Voir une facture d\'exemple')}</button>
+          </div>
+        </form>
+        <aside>
+          <span class="t-caption muted">Bon à savoir</span>
+          <div class="preview-card text-normal" style="font-size:14px;letter-spacing:.01em;display:grid;gap:10px">
+            <p>Ces informations apparaissent sur chaque <b style="font-weight:400">nouvelle</b> facture. Les factures déjà émises ne changent pas : la loi interdit de modifier une facture.</p>
+            <p>La numérotation (F-${new Date().getFullYear()}-0001, 0002…) se suit automatiquement, sans trou. Les remboursements créent un avoir (A-${new Date().getFullYear()}-0001…).</p>
+            <p>Vous dépassez le plafond de la franchise de TVA ? Changez le régime ici à la date du dépassement, puis prévenez votre comptable.</p>
+          </div>
+        </aside>
+      </div>`;
+    const form = $('[data-company]', pane);
+    const mention = () => { $('[data-vat-mention]', form).textContent = 'Mention imprimée : « ' + (vatModes[form.vatMode.value]?.mention || '') + ' »'; };
+    form.vatMode.addEventListener('change', mention); mention();
+    $('[data-sample]', pane).addEventListener('click', () => download('/api/admin/invoices/sample.pdf', 'Facture-exemple.pdf'));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      try {
+        await jsonReq('/api/admin/company', 'PUT', Object.fromEntries(new FormData(form)));
+        $('[data-err]', form).innerHTML = '<p class="ok">Enregistré. Les prochaines factures utiliseront ces informations.</p>';
+      } catch (err) { $('[data-err]', form).innerHTML = `<p class="err">${esc(err.message)}</p>`; }
     });
   }
 
