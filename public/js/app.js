@@ -117,7 +117,7 @@
             </div>
             <div><h4>Boutique</h4><ul><li><a href="/catalogue">Toutes les pièces</a></li><li><a href="/catalogue?sort=recent">Nouveautés</a></li><li><a href="/#par-moto">Recherche par moto</a></li><li><a href="/#categories">Catégories</a></li></ul></div>
             <div><h4>Services</h4><ul><li><a href="/#comment">Comment ça marche</a></li><li><a href="/#comment">Livraison & retours</a></li><li><a href="/#comment">Garantie pièces</a></li></ul></div>
-            <div><h4>Contact</h4><ul><li><a href="mailto:contact@t2g-occasion.fr">contact@t2g-occasion.fr</a></li><li><a href="tel:+33000000000">+33 0 00 00 00 00</a></li><li><span class="muted">Lun – Sam · 9h – 18h</span></li></ul></div>
+            <div><h4>Contact</h4><ul><li><a href="mailto:contact@t2g-occasion.fr">contact@t2g-occasion.fr</a></li></ul></div>
           </div>
           <div class="footer-giant" aria-hidden="true">${'T2G'.split('').map(c => `<span>${c}</span>`).join('')}<span class="dot">.</span>${'OCCASION'.split('').map(c => `<span>${c}</span>`).join('')}</div>
           <div class="footer-bottom"><span>© ${new Date().getFullYear()} T2G.occasion · <a href="/admin" style="color:inherit">Accès gérant</a></span><span>Paiement sécurisé par Stripe · CB · Apple Pay · Google Pay</span></div>
