@@ -405,9 +405,22 @@ button { background: none; border: 0; cursor: pointer; }
 .footer ul { list-style: none; display: grid; gap: 8px; }
 .footer ul a { color: #d0d0d0; transition: color .3s, padding .4s var(--ease-out); }
 .footer ul a:hover { color: var(--white); padding-left: 8px; }
-.footer-news { display: flex; border-bottom: 1px solid var(--graphite); margin-top: 24px; max-width: 420px; }
-.footer-news input { flex: 1; background: transparent; border: 0; padding: 16px 0; outline: none; color: var(--white); }
+.footer-news { margin-top: 32px; width: 100%; max-width: 520px; display: grid; gap: 8px; }
+.footer-news-title { font-size: 20px; line-height: 1.2; color: var(--white); }
+.footer-news-text { font-size: 15px; color: #cfcfcf; text-transform: none; letter-spacing: .01em; }
+.footer-news-row { display: flex; gap: 0; margin-top: 8px; border: 1px solid var(--graphite); transition: border-color .3s; }
+.footer-news-row:focus-within { border-color: var(--white); }
+.footer-news input { flex: 1; min-width: 0; background: transparent; border: 0; padding: 16px; font-size: 16px; outline: none; color: var(--white); text-transform: none; letter-spacing: .01em; }
 .footer-news input::placeholder { color: var(--steel); }
+.footer-news-btn { display: inline-flex; align-items: center; gap: 10px; padding: 0 20px; font-size: 14px; background: var(--giallo); color: var(--black); white-space: nowrap; transition: background .3s, color .3s; }
+.footer-news-btn:hover { background: var(--white); }
+.footer-news-btn .arrow { width: 14px; height: 14px; }
+.footer-news-btn[disabled] { opacity: .5; pointer-events: none; }
+.footer-news-legal { font-size: 11px; color: var(--steel); text-transform: none; letter-spacing: .01em; line-height: 1.5; }
+.footer-news-msg { font-size: 14px; text-transform: none; letter-spacing: .01em; min-height: 0; }
+.footer-news-msg.ok { color: var(--giallo); background: none; border: 0; padding: 0; }
+.footer-news-msg.err { color: #ff8a8a; background: none; border: 0; padding: 0; }
+@media (max-width: 420px) { .footer-news-row { flex-direction: column; } .footer-news-btn { justify-content: center; padding: 14px; } }
 .footer-giant { font-size: 21vw; line-height: .8; letter-spacing: -.01em; margin: 48px 0 24px; color: transparent; -webkit-text-stroke: 1px var(--anvil); white-space: nowrap; display: flex; }
 .footer-giant span { display: inline-block; transition: color .4s, -webkit-text-stroke-color .4s; }
 .footer-giant span:hover { color: var(--white); -webkit-text-stroke-color: var(--white); }

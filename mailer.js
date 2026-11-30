@@ -126,6 +126,20 @@ module.exports = function createMailer({ baseUrl }) {
       });
     },
 
+    newsletterWelcome(email, unsubscribeUrl) {
+      return send({
+        to: email,
+        subject: 'Inscription confirmée : nouveaux arrivages T2G.occasion',
+        text: `Bonjour,\n\nVotre inscription est confirmée : vous serez prévenu par e-mail dès que de nouvelles pièces seront mises en ligne sur T2G.occasion.\n\nEn attendant, le catalogue : ${baseUrl}/catalogue\n\nVous ne souhaitez plus recevoir ces e-mails ? Désinscription en un clic : ${unsubscribeUrl}\n\nT2G.occasion`,
+        html: layout({
+          title: 'Vous êtes inscrit !',
+          intro: p('Bonjour,') + p('Votre inscription est confirmée : vous serez prévenu par e-mail dès que de nouvelles pièces seront mises en ligne sur T2G.occasion.'),
+          button: { url: `${baseUrl}/catalogue`, label: 'Voir le catalogue' },
+          after: p(`<span style="color:#7d7d7d;font-size:12px">Vous recevez cet e-mail car cette adresse a été inscrite aux nouveaux arrivages sur notre site. <a href="${esc(unsubscribeUrl)}" style="color:#7d7d7d">Se désinscrire</a></span>`),
+        }),
+      });
+    },
+
     welcome(c) {
       const url = `${baseUrl}/compte`;
       return send({

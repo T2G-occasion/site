@@ -54,6 +54,7 @@ const db = {
 };
 db.load();
 db.data.customers ??= [];
+db.data.subscribers ??= [];
 
 const CATEGORIES = [
   'Moteur', 'Échappement', 'Freinage', 'Carénage', 'Éclairage', 'Électricité',
@@ -655,6 +656,7 @@ app.put('/api/account/profile', requireClient, (req, res) => {
   Object.assign(c, {
     firstName: clean(b.firstName, 60), lastName: clean(b.lastName, 60), phone: clean(b.phone, 30), email,
     address: addressFromBody(b.address), newsletter: !!b.newsletter, updatedAt: new Date().toISOString(),
+    ...(!!b.newsletter && !c.newsletter ? { newsletterAt: new Date().toISOString() } : {}),
   });
   db.save();
   res.json({ ok: true, customer: publicCustomer(c) });
@@ -722,6 +724,7 @@ app.delete('/api/account', requireClient, (req, res) => {
   if (!checkPassword(req.body?.password || '', c)) return res.status(400).json({ error: 'Mot de passe incorrect' });
   db.data.orders.forEach(o => { if (o.customerId === c.id) delete o.customerId; });
   db.data.customers = db.data.customers.filter(x => x.id !== c.id);
+  db.data.subscribers = db.data.subscribers.filter(s => s.email !== c.email);
   db.save();
   clearClientSession(res);
   res.json({ ok: true });
@@ -732,6 +735,85 @@ app.get('/api/admin/customers', requireAdmin, (req, res) => {
     const o = ordersOf(c);
     return { ...publicCustomer(c), lastLoginAt: c.lastLoginAt || null, orders: o.length, spent: o.reduce((s, x) => s + x.total, 0) };
   }).sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+});
+
+/* ----------------------- Abonnés aux nouveaux arrivages ----------------------- */
+// Deux sources : le formulaire du pied de page (db.data.subscribers) et les clients
+// ayant coché « me prévenir des nouveaux arrivages » (customer.newsletter).
+// Chaque abonné a un jeton de désinscription utilisé dans les liens des e-mails.
+const newToken = () => crypto.randomBytes(18).toString('base64url');
+const unsubscribeUrl = token => `${BASE_URL}/desinscription?token=${token}`;
+function customerNewsletterToken(c) {
+  if (!c.newsletterToken) { c.newsletterToken = newToken(); db.save(); }
+  return c.newsletterToken;
+}
+
+app.post('/api/newsletter', (req, res) => {
+  const email = normEmail(req.body?.email);
+  if (!EMAIL_RE.test(email) || email.length > 120) return res.status(400).json({ error: 'Adresse e-mail invalide' });
+  const a = tooMany('nl:' + req.ip);
+  if (a.n >= 10) return res.status(429).json({ error: 'Trop de tentatives. Réessayez plus tard.' });
+  a.n++;
+  const customer = db.data.customers.find(c => c.email === email);
+  let sub = db.data.subscribers.find(s => s.email === email);
+  if (sub || customer?.newsletter) return res.json({ ok: true, already: true });
+  if (customer) {
+    customer.newsletter = true; customer.newsletterAt = new Date().toISOString();
+    db.save();
+    res.json({ ok: true });
+    mailer.newsletterWelcome(email, unsubscribeUrl(customerNewsletterToken(customer))).catch(e => console.error('E-mail arrivages :', e.message));
+    return;
+  }
+  sub = { email, token: newToken(), source: 'pied de page', createdAt: new Date().toISOString(), consent: 'formulaire « Nouveaux arrivages » du site' };
+  db.data.subscribers.push(sub);
+  db.save();
+  res.json({ ok: true });
+  mailer.newsletterWelcome(email, unsubscribeUrl(sub.token)).catch(e => console.error('E-mail arrivages :', e.message));
+});
+
+function findByUnsubToken(token) {
+  if (!token || String(token).length < 16) return null;
+  const sub = db.data.subscribers.find(s => s.token === token);
+  if (sub) return { email: sub.email, remove: () => { db.data.subscribers = db.data.subscribers.filter(s => s !== sub); } };
+  const c = db.data.customers.find(x => x.newsletterToken === token);
+  if (c) return { email: c.email, remove: () => { c.newsletter = false; } };
+  return null;
+}
+app.get('/api/newsletter/unsubscribe', (req, res) => {
+  const f = findByUnsubToken(req.query.token);
+  res.json(f ? { valid: true, email: f.email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') } : { valid: false });
+});
+app.post('/api/newsletter/unsubscribe', (req, res) => {
+  const f = findByUnsubToken(req.body?.token);
+  if (f) { f.remove(); db.save(); }
+  res.json({ ok: true }); // même réponse si déjà désinscrit
+});
+
+// Espace gérant : liste fusionnée (sans doublons) + export CSV pour Brevo / Mailjet
+function subscriberList() {
+  const list = db.data.subscribers.map(s => ({ email: s.email, firstName: '', lastName: '', source: 'Pied de page', createdAt: s.createdAt, unsubscribeUrl: unsubscribeUrl(s.token) }));
+  for (const c of db.data.customers.filter(x => x.newsletter)) {
+    if (list.some(s => s.email === c.email)) continue;
+    list.push({ email: c.email, firstName: c.firstName, lastName: c.lastName, source: 'Compte client', createdAt: c.newsletterAt || c.createdAt, unsubscribeUrl: unsubscribeUrl(customerNewsletterToken(c)) });
+  }
+  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+app.get('/api/admin/subscribers', requireAdmin, (req, res) => res.json(subscriberList()));
+app.get('/api/admin/subscribers.csv', requireAdmin, (req, res) => {
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['EMAIL', 'PRENOM', 'NOM', 'SOURCE', 'DATE_INSCRIPTION', 'LIEN_DESINSCRIPTION']]
+    .concat(subscriberList().map(s => [s.email, s.firstName, s.lastName, s.source, s.createdAt.slice(0, 10), s.unsubscribeUrl]));
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="abonnes-t2g-${new Date().toISOString().slice(0, 10)}.csv"`);
+  res.send('﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n'));
+});
+app.delete('/api/admin/subscribers/:email', requireAdmin, (req, res) => {
+  const email = normEmail(req.params.email);
+  db.data.subscribers = db.data.subscribers.filter(s => s.email !== email);
+  const c = db.data.customers.find(x => x.email === email);
+  if (c) c.newsletter = false;
+  db.save();
+  res.json({ ok: true });
 });
 
 app.use((err, req, res, next) => {

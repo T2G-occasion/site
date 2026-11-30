@@ -68,6 +68,13 @@ Remplissez les lignes `SMTP_*` et `MAIL_FROM` du fichier `.env` avec les accès 
 
 Au démarrage, la ligne « E-mails → SMTP … » confirme la configuration. Sans configuration, les e-mails s'affichent dans la console du serveur (pratique pour tester). Pour éviter les courriers indésirables, déclarez votre domaine chez le fournisseur (enregistrements SPF/DKIM).
 
+## Nouveaux arrivages (abonnés)
+
+- **Inscription** : formulaire « Nouveaux arrivages » en bas de chaque page, ou case « me prévenir des nouveaux arrivages » dans le compte client. L'abonné reçoit un e-mail de confirmation avec un lien de désinscription.
+- **Désinscription** en un clic via le lien de l'e-mail (page `/desinscription`). La suppression d'un compte client retire aussi l'adresse.
+- **Espace gérant → Abonnés** : liste fusionnée sans doublons (source « Pied de page » ou « Compte client »), recherche, « Retirer », et **Exporter (CSV)** (séparateur `;`, compatible Excel).
+- **Envoyer un e-mail d'arrivages** : importez le CSV dans Brevo (Contacts → Importer), puis créez une campagne. Brevo ajoute automatiquement son propre lien de désinscription ; pensez à retirer ici les personnes qui se désinscrivent chez Brevo (ou réimportez la liste à chaque envoi).
+
 ## Suivi des commandes
 
 1. **Après le paiement**, le client reçoit automatiquement un e-mail « Commande confirmée » (détail, total, adresse de livraison).

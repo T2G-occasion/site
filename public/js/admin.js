@@ -2,7 +2,7 @@
 (() => {
   const { $, $$, esc, euro, years, ARROW, label, toast } = T2G;
   const root = $('[data-admin]');
-  let me = null, parts = [], orders = [], customers = [], tab = 'list', listFilter = { q: '', status: 'all' };
+  let me = null, parts = [], orders = [], customers = [], subscribers = [], tab = 'list', listFilter = { q: '', status: 'all' };
   const LOGO = '<img src="/img/logo-t2g-800.webp" alt="T2G" width="800" height="377">';
 
   const req = async (url, opts = {}) => {
@@ -23,7 +23,7 @@
     } catch { renderLogin(); }
   }
   async function refresh(editing) {
-    [parts, orders, me, customers] = await Promise.all([req('/api/admin/parts'), req('/api/admin/orders'), req('/api/admin/me'), req('/api/admin/customers')]);
+    [parts, orders, me, customers, subscribers] = await Promise.all([req('/api/admin/parts'), req('/api/admin/orders'), req('/api/admin/me'), req('/api/admin/customers'), req('/api/admin/subscribers')]);
     $('#dl-brands').innerHTML = [...new Set(parts.map(p => p.brand))].sort().map(b => `<option value="${esc(b)}">`).join('');
     render(editing);
   }
@@ -92,13 +92,14 @@
           <button data-tab="list" class="${tab === 'list' ? 'is-active' : ''}">Articles (${parts.length})</button>
           <button data-tab="orders" class="${tab === 'orders' ? 'is-active' : ''}">Commandes${toShip ? ` (${toShip} à expédier)` : ''}</button>
           <button data-tab="customers" class="${tab === 'customers' ? 'is-active' : ''}">Clients (${customers.length})</button>
+          <button data-tab="subscribers" class="${tab === 'subscribers' ? 'is-active' : ''}">Abonnés (${subscribers.length})</button>
           <button data-tab="account" class="${tab === 'account' ? 'is-active' : ''}">Mon compte</button>
           <button data-tab="form" class="new ${tab === 'form' ? 'is-active' : ''}">${editing?.id ? '✎ Modifier l\'article' : '+ Nouvel article'}</button>
         </nav>
         <div data-pane></div>
       </div></div>`;
     const pane = $('[data-pane]');
-    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, account: renderAccount })[tab](pane);
+    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, subscribers: renderSubscribers, account: renderAccount })[tab](pane);
     if (T2G.hasGsap && !T2G.reduce) gsap.fromTo(pane, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .5, ease: 'expo.out' });
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); scrollTo({ top: 0 }); }));
     $('[data-logout]').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); me = null; renderLogin('Vous êtes déconnecté.'); });
@@ -447,6 +448,53 @@
     };
     draw();
     $('[data-cq]', pane).addEventListener('input', e => draw(e.target.value));
+  }
+
+  /* -------------------------------- Abonnés ------------------------------- */
+  function renderSubscribers(pane) {
+    pane.innerHTML = `
+      <div class="adm-top" style="align-items:center;margin-bottom:16px">
+        <p class="text-normal" style="max-width:640px;font-size:15px;letter-spacing:.01em">Personnes inscrites aux <b style="font-weight:400">nouveaux arrivages</b> : via le formulaire en bas du site ou en cochant la case dans leur compte client. Exportez la liste pour l'importer dans Brevo (ou Mailjet) et leur envoyer vos e-mails.</p>
+        <button class="btn btn-giallo" data-export ${subscribers.length ? '' : 'disabled'}>${label('Exporter (CSV)')}${ARROW}</button>
+      </div>
+      ${subscribers.length ? `
+      <div class="toolbar"><input type="search" placeholder="Rechercher une adresse…" data-sq aria-label="Rechercher un abonné"></div>
+      <div class="tbl-wrap"><table class="tbl tbl-subs">
+        <thead><tr><th>E-mail</th><th>Nom</th><th>Source</th><th>Inscrit le</th><th></th></tr></thead>
+        <tbody data-srows></tbody>
+      </table></div>` : `<div class="empty"><p class="t-h">Aucun abonné pour l'instant</p><p class="muted text-normal">Les inscriptions du formulaire « Nouveaux arrivages » apparaîtront ici.</p></div>`}`;
+    const rows = $('[data-srows]', pane);
+    const draw = q => {
+      q = (q || '').toLowerCase().trim();
+      rows.innerHTML = subscribers.filter(s => !q || (s.email + ' ' + s.firstName + ' ' + s.lastName).toLowerCase().includes(q)).map(s => `
+        <tr data-email="${esc(s.email)}">
+          <td style="text-transform:none">${esc(s.email)}</td>
+          <td>${esc([s.firstName, s.lastName].filter(Boolean).join(' ') || '—')}</td>
+          <td><span class="pill ${s.source === 'Compte client' ? 'on' : ''}">${esc(s.source)}</span></td>
+          <td style="white-space:nowrap">${new Date(s.createdAt).toLocaleDateString('fr-FR')}</td>
+          <td><div class="actions"><button data-unsub>Retirer</button></div></td>
+        </tr>`).join('');
+    };
+    if (rows) {
+      draw();
+      $('[data-sq]', pane).addEventListener('input', e => draw(e.target.value));
+      rows.addEventListener('click', async e => {
+        const b = e.target.closest('[data-unsub]'); if (!b) return;
+        if (!confirmTwice(b, 'Confirmer ?')) return;
+        try { await req('/api/admin/subscribers/' + encodeURIComponent(b.closest('tr').dataset.email), { method: 'DELETE' }); toast('Adresse retirée de la liste'); await refresh(); } catch (err) { toast(err.message); }
+      });
+    }
+    $('[data-export]', pane).addEventListener('click', async () => {
+      try {
+        const r = await fetch('/api/admin/subscribers.csv');
+        if (!r.ok) throw new Error('Export impossible');
+        const url = URL.createObjectURL(await r.blob());
+        const a = Object.assign(document.createElement('a'), { href: url, download: `abonnes-t2g-${new Date().toISOString().slice(0, 10)}.csv` });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        toast(`${subscribers.length} adresse(s) exportée(s)`);
+      } catch (err) { toast(err.message); }
+    });
   }
 
   /* ------------------------------- Mon compte ----------------------------- */

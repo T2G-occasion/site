@@ -11,6 +11,7 @@
   if (!db) db = JSON.parse(JSON.stringify(window.T2G_SEED));
   db.admin ??= { user: 'gerant', password: 'demo' };
   db.customers ??= [];
+  db.subscribers ??= [];
   const CKEY = 't2g_preview_client';
   const me = () => { try { return db.customers.find(c => c.id === localStorage.getItem(CKEY)) || null; } catch { return null; } };
   const setMe = id => { try { id ? localStorage.setItem(CKEY, id) : localStorage.removeItem(CKEY); } catch {} };
@@ -157,6 +158,23 @@
       setMe(c.id); return json({ ok: true, customer: pubC(c) });
     }
     if (path === '/api/account/logout') { setMe(null); return json({ ok: true }); }
+    // Nouveaux arrivages (aperçu : pas d'e-mail réel)
+    if (path === '/api/newsletter') {
+      const email = String(body.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) return json({ error: 'Adresse e-mail invalide' }, 400);
+      const c = db.customers.find(x => x.email === email);
+      if (db.subscribers.some(x => x.email === email) || c?.newsletter) return json({ ok: true, already: true });
+      if (c) { c.newsletter = true; c.newsletterAt = new Date().toISOString(); }
+      else db.subscribers.push({ email, token: rid(18), createdAt: new Date().toISOString() });
+      save(); return json({ ok: true });
+    }
+    if (path === '/api/newsletter/unsubscribe') {
+      const token = method === 'GET' ? url.searchParams.get('token') : body.token;
+      const sub = token && db.subscribers.find(x => x.token === token);
+      if (method === 'GET') return json(sub ? { valid: true, email: sub.email.replace(/^(.{2}).*(@.*)$/, '$1•••$2') } : { valid: false });
+      if (sub) { db.subscribers = db.subscribers.filter(x => x !== sub); save(); }
+      return json({ ok: true });
+    }
     // Mot de passe oublié (aperçu : pas d'envoi réel, le lien est renvoyé pour être affiché)
     if (path === '/api/account/forgot') {
       const email = String(body.email || '').trim().toLowerCase();
@@ -196,7 +214,7 @@
       if (path === '/api/account' && method === 'DELETE') {
         if (body.password !== c.password) return json({ error: 'Mot de passe incorrect' }, 400);
         db.orders.forEach(o => { if (o.customerId === c.id) delete o.customerId; });
-        db.customers = db.customers.filter(x => x.id !== c.id); save(); setMe(null);
+        db.customers = db.customers.filter(x => x.id !== c.id); db.subscribers = db.subscribers.filter(x => x.email !== c.email); save(); setMe(null);
         return json({ ok: true });
       }
     }
@@ -237,6 +255,23 @@
       if (errors.length) return json({ error: errors.join(' · ') }, 400);
       if (ref) part.ref = ref;
       db.parts[i] = part; save(); return json(part);
+    }
+    if (path.startsWith('/api/admin/subscribers')) {
+      const list = db.subscribers.map(x => ({ email: x.email, firstName: '', lastName: '', source: 'Pied de page', createdAt: x.createdAt, unsubscribeUrl: 'desinscription.html#?token=' + x.token }));
+      db.customers.filter(c => c.newsletter && !list.some(x => x.email === c.email)).forEach(c => list.push({ email: c.email, firstName: c.firstName, lastName: c.lastName, source: 'Compte client', createdAt: c.newsletterAt || c.createdAt, unsubscribeUrl: '' }));
+      list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (method === 'DELETE') {
+        const email = decodeURIComponent(path.split('/').pop());
+        db.subscribers = db.subscribers.filter(x => x.email !== email);
+        const c = db.customers.find(x => x.email === email); if (c) c.newsletter = false;
+        save(); return json({ ok: true });
+      }
+      if (path.endsWith('.csv')) {
+        const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [['EMAIL', 'PRENOM', 'NOM', 'SOURCE', 'DATE_INSCRIPTION', 'LIEN_DESINSCRIPTION']].concat(list.map(x => [x.email, x.firstName, x.lastName, x.source, x.createdAt.slice(0, 10), x.unsubscribeUrl]));
+        return new Response('\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n'), { headers: { 'Content-Type': 'text/csv; charset=utf-8' } });
+      }
+      return json(list);
     }
     if (path === '/api/admin/customers') return json(db.customers.map(c => { const o = ordersOf(c); return { ...pubC(c), orders: o.length, spent: o.reduce((t, x) => t + x.total, 0) }; }));
     if (path === '/api/admin/orders') return json([...db.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(o => ({ ...o, confirmationSentAt: o.customerId ? o.paidAt : null, shipment: shipmentOf(o) })));

@@ -104,9 +104,15 @@
             <div>
               <a href="/" class="logo logo--footer" aria-label="T2G.occasion — accueil"><span class="shine"><img src="/img/logo-t2g-800.webp" alt="T2G — Vente pièces moto d’occasion" width="800" height="377"></span></a>
               <p class="muted t-caption" style="margin-top:16px;max-width:360px">Pièces détachées moto d'occasion, démontées, contrôlées et expédiées par des passionnés.</p>
-              <form class="footer-news" onsubmit="event.preventDefault();T2G.toast('Merci ! Vous serez prévenu des nouveaux arrivages.');this.reset()">
-                <input type="email" required placeholder="Votre e-mail · nouveaux arrivages" aria-label="E-mail">
-                <button class="btn btn-ghost" aria-label="S'inscrire">${ARROW}</button>
+              <form class="footer-news" data-newsletter novalidate>
+                <label for="nl-email" class="footer-news-title">Nouveaux arrivages</label>
+                <p class="footer-news-text">Recevez un e-mail dès que de nouvelles pièces sont mises en ligne.</p>
+                <div class="footer-news-row">
+                  <input id="nl-email" type="email" name="email" required placeholder="Votre adresse e-mail" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false">
+                  <button class="footer-news-btn" type="submit">S'inscrire ${ARROW}</button>
+                </div>
+                <p class="footer-news-legal">En vous inscrivant, vous acceptez de recevoir nos e-mails d'arrivages. Désinscription en un clic dans chaque e-mail.</p>
+                <p class="footer-news-msg" data-nl-msg role="status" aria-live="polite"></p>
               </form>
             </div>
             <div><h4>Boutique</h4><ul><li><a href="/catalogue">Toutes les pièces</a></li><li><a href="/catalogue?sort=recent">Nouveautés</a></li><li><a href="/#par-moto">Recherche par moto</a></li><li><a href="/#categories">Catégories</a></li></ul></div>
@@ -217,6 +223,26 @@
       toast(e.message);
       if (btn) { btn.disabled = false; btn.querySelector('.btn-label span').textContent = 'Payer en ligne'; }
     }
+  }
+
+  /* --------------------- Inscription aux nouveaux arrivages --------------------- */
+  function initNewsletter() {
+    const f = $('[data-newsletter]');
+    if (!f) return;
+    const out = $('[data-nl-msg]', f), btn = $('button', f);
+    const say = (text, ok) => { out.textContent = text; out.className = 'footer-news-msg ' + (ok ? 'ok' : 'err'); };
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const email = f.email.value.trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return say('Saisissez une adresse e-mail valide.', false);
+      btn.disabled = true;
+      try {
+        const r = await api('/api/newsletter', { method: 'POST', body: JSON.stringify({ email }) });
+        say(r.already ? 'Vous êtes déjà inscrit : vous serez prévenu des prochains arrivages.' : 'C\'est noté ! Vous serez prévenu dès les prochains arrivages.', true);
+        f.reset();
+      } catch (err) { say(err.message, false); }
+      btn.disabled = false;
+    });
   }
 
   function initCart() {
@@ -436,6 +462,7 @@
   buildShell();
   initMenu();
   initCart();
+  initNewsletter();
   initScroll();
   const ready = preloader();
   ready.then(() => { magnetic(); animate(); });
