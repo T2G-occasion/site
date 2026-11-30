@@ -91,6 +91,7 @@
         <nav class="adm-tabs" role="tablist">
           <button data-tab="list" class="${tab === 'list' ? 'is-active' : ''}">Articles (${parts.length})</button>
           <button data-tab="orders" class="${tab === 'orders' ? 'is-active' : ''}">Commandes${toShip ? ` (${toShip} à expédier)` : ''}</button>
+          <button data-tab="counter" class="${tab === 'counter' ? 'is-active' : ''}">Vente sur place</button>
           <button data-tab="customers" class="${tab === 'customers' ? 'is-active' : ''}">Clients (${customers.length})</button>
           <button data-tab="subscribers" class="${tab === 'subscribers' ? 'is-active' : ''}">Abonnés (${subscribers.length})</button>
           <button data-tab="company" class="${tab === 'company' ? 'is-active' : ''}">Mon entreprise</button>
@@ -100,7 +101,7 @@
         <div data-pane></div>
       </div></div>`;
     const pane = $('[data-pane]');
-    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, subscribers: renderSubscribers, company: renderCompany, account: renderAccount })[tab](pane);
+    ({ list: renderList, form: p => renderForm(p, editing), orders: renderOrders, customers: renderCustomers, counter: p => renderCounter(p), subscribers: renderSubscribers, company: renderCompany, account: renderAccount })[tab](pane);
     if (T2G.hasGsap && !T2G.reduce) gsap.fromTo(pane, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: .5, ease: 'expo.out' });
     $$('[data-tab]').forEach(b => b.addEventListener('click', () => { tab = b.dataset.tab; render(); scrollTo({ top: 0 }); }));
     $('[data-logout]').addEventListener('click', async () => { await fetch('/api/admin/logout', { method: 'POST' }); me = null; renderLogin('Vous êtes déconnecté.'); });
@@ -370,7 +371,8 @@
         <label>Factures et avoirs du mois
           <select data-month>${invoiceMonths().map(m => `<option value="${m}">${new Date(m + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</option>`).join('')}</select>
         </label>
-        <button class="btn btn-outline" type="button" data-export-inv>${label('Exporter pour le comptable (ZIP)')}</button>
+        <button class="btn btn-outline" type="button" data-export-inv>${label('Télécharger (ZIP)')}</button>
+        <button class="btn btn-outline" type="button" data-send-inv>${label('Envoyer à la comptable')}</button>
       </div>
       ${!me.mailConfigured ? `<p class="banner-demo" style="margin:0 0 16px">E-mails non configurés : les avis d'expédition sont affichés dans la console du serveur au lieu de partir. Voir « Configurer l'envoi des e-mails » dans le README.</p>` : ''}
       ${list.length ? '' : `<p class="muted" style="padding:32px 0">${orderFilter === 'toship' ? 'Tout est expédié 👍' : 'Aucune commande.'}</p>`}
@@ -379,14 +381,14 @@
         return `
         <article class="order" data-order="${esc(o.id)}">
           <header>
-            <div><span class="t-h-sm">N° ${esc(o.id.slice(0, 8).toUpperCase())}</span> ${o.demo ? '<span class="pill">Démo</span>' : ''} ${o.customerId ? '<span class="pill">Client inscrit</span>' : ''} ${o.creditNote ? '<span class="pill">Remboursée</span>' : o.shippedAt ? '<span class="pill on">Expédiée</span>' : '<span class="pill warn">À expédier</span>'}</div>
+            <div><span class="t-h-sm">N° ${esc(o.id.slice(0, 8).toUpperCase())}</span> ${o.demo ? '<span class="pill">Démo</span>' : ''} ${o.customerId ? '<span class="pill">Client inscrit</span>' : ''} ${o.creditNote ? '<span class="pill">Remboursée</span>' : o.channel === 'comptoir' ? '<span class="pill on">Vente sur place</span>' : o.shippedAt ? '<span class="pill on">Expédiée</span>' : '<span class="pill warn">À expédier</span>'}</div>
             <div class="t-h-sm">${euro(o.total)}</div>
           </header>
-          <p class="muted">Payée le ${new Date(o.paidAt || o.createdAt).toLocaleString('fr-FR')}${o.confirmationSentAt ? ' · e-mail de confirmation envoyé' : ''}</p>
+          <p class="muted">${o.channel === 'comptoir' ? `Remise en main propre le ${new Date(o.paidAt).toLocaleDateString('fr-FR')} · payée par ${esc(o.paymentLabel || '')}` : `Payée le ${new Date(o.paidAt || o.createdAt).toLocaleString('fr-FR')}${o.confirmationSentAt ? ' · e-mail de confirmation envoyé' : ''}`}</p>
           <div class="order-items">
             <p>${o.items.map(i => `${esc(i.ref)} — ${esc(i.title)} × ${i.qty} (${euro(i.price * i.qty)})`).join('<br>')}</p>
             <div class="inv-docs">
-              ${o.invoice ? `<button type="button" class="inv-link" data-pdf="invoice">Facture ${esc(o.invoice.number)} · PDF</button>` : ''}
+              ${o.invoice ? `<button type="button" class="inv-link" data-pdf="invoice">Facture ${esc(o.invoice.number)} · PDF</button><button type="button" class="inv-link" data-print="invoice">Imprimer la facture</button>` : ''}
               ${o.creditNote ? `<button type="button" class="inv-link" data-pdf="credit">Avoir ${esc(o.creditNote.number)} · PDF</button>` : ''}
             </div>
           </div>
@@ -403,7 +405,7 @@
           </details>` : ''}
           <p><b style="font-weight:400">${esc(o.customer?.name || '')}</b> · ${esc(o.customer?.email || '')} ${o.customer?.phone ? '· ' + esc(o.customer.phone) : ''}<br>
           ${a ? esc([a.line1, a.line2, `${a.postal_code || ''} ${a.city || ''}`, a.country].filter(Boolean).join(', ')) : '<span class="muted">Adresse non renseignée</span>'}</p>
-          ${o.shippedAt ? `
+          ${o.channel === 'comptoir' ? '' : o.shippedAt ? `
             <div class="ship-info" data-shipinfo>
               <p>Expédiée le ${new Date(o.shippedAt).toLocaleDateString('fr-FR')}${s?.carrier ? ` · ${esc(s.carrier)}` : ''}${s?.trackingNumber ? ` · n° <b style="font-weight:400;letter-spacing:.05em">${esc(s.trackingNumber)}</b>` : ''}${o.shippedEmailAt ? ' · client prévenu par e-mail' : ''}</p>
               <div class="ship-actions">
@@ -443,12 +445,24 @@
         toast(`Avoir ${r.creditNote.number} émis`); await refresh();
       } catch (err) { $('[data-msg]', f).innerHTML = `<p class="err">${esc(err.message)}</p>`; btn.disabled = false; }
     }));
+    $('[data-send-inv]', pane)?.addEventListener('click', async e => {
+      const b = e.currentTarget, m = $('[data-month]', pane).value;
+      if (!confirmTwice(b, 'Confirmer l\'envoi ?')) return;
+      b.disabled = true;
+      try {
+        const r = await jsonReq('/api/admin/invoices/send', 'POST', { month: m });
+        toast(r.simulated ? `Envoi simulé à ${r.to} (${r.count} document(s)) : e-mails non configurés` : `${r.count} document(s) envoyé(s) à ${r.to}`);
+      } catch (err) { toast(err.message); }
+      b.disabled = false;
+    });
     $('[data-export-inv]', pane)?.addEventListener('click', async () => {
       const m = $('[data-month]', pane).value;
       await download(`/api/admin/invoices/export?month=${m}`, `factures-T2G-${m}.zip`, 'Export téléchargé');
     });
     pane.addEventListener('click', async e => {
       const art = e.target.closest('[data-order]'); if (!art) return;
+      const pr = e.target.closest('[data-print]');
+      if (pr) { const o = orders.find(x => x.id === art.dataset.order); return printPdf(`/api/admin/orders/${o.id}/invoice.pdf`); }
       const pdf = e.target.closest('[data-pdf]');
       if (pdf) {
         const o = orders.find(x => x.id === art.dataset.order), credit = pdf.dataset.pdf === 'credit';
@@ -481,6 +495,19 @@
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(href), 4000);
       if (okMsg) toast(okMsg);
+    } catch (err) { toast(err.message); }
+  }
+  async function printPdf(url) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Impression impossible');
+      const href = URL.createObjectURL(await r.blob());
+      document.querySelectorAll('iframe[data-print-frame]').forEach(f => f.remove());
+      const f = Object.assign(document.createElement('iframe'), { src: href });
+      f.setAttribute('data-print-frame', ''); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch { window.open(href, '_blank'); } };
+      document.body.appendChild(f);
+      toast('Ouverture de l\'impression…');
     } catch (err) { toast(err.message); }
   }
   // Double clic de confirmation (pas de boîte de dialogue)
@@ -567,6 +594,132 @@
     });
   }
 
+  /* ------------------------------ Vente sur place ---------------------------- */
+  function renderCounter(pane) {
+    let lines = [];
+    const today = new Date().toISOString().slice(0, 10);
+    pane.innerHTML = `
+      <div class="editor">
+        <form class="form" data-counter novalidate>
+          <p class="text-normal" style="font-size:15px;letter-spacing:.01em;margin:0">Pour une pièce vendue et remise en main propre (atelier, salon, retrait sur place). La facture prend <b style="font-weight:400">le numéro suivant</b>, dans la même série que les ventes du site, et la pièce est retirée du stock.</p>
+          <fieldset class="fs">
+            <legend>1 · Client</legend>
+            <label class="s6">Nom et prénom (ou raison sociale) *<input name="name" required autocomplete="off"></label>
+            <label class="s3">E-mail <span class="hint">pour lui envoyer la facture</span><input name="email" type="email" autocomplete="off" autocapitalize="none"></label>
+            <label class="s3">Téléphone<input name="phone" type="tel" autocomplete="off"></label>
+            <label class="s6">Adresse<input name="line1" autocomplete="off" placeholder="N° et rue"></label>
+            <label class="s2 wide">Code postal<input name="postal_code" inputmode="numeric" autocomplete="off"></label>
+            <label class="s3 wide">Ville<input name="city" autocomplete="off"></label>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>2 · Articles</legend>
+            <div class="s6 cs-search">
+              <input type="search" placeholder="Chercher une pièce du catalogue : référence, titre, marque, modèle…" data-cs-q aria-label="Chercher une pièce">
+              <div class="cs-results" data-cs-results hidden></div>
+            </div>
+            <div class="s6"><button type="button" class="btn btn-outline" data-cs-free>${label('+ Ligne libre (hors catalogue)')}</button></div>
+            <div class="s6 tbl-wrap"><table class="tbl cs-lines"><thead><tr><th>Désignation</th><th>Réf.</th><th>Qté</th><th>Prix TTC (€)</th><th>Total</th><th></th></tr></thead><tbody data-cs-lines></tbody></table></div>
+            <p class="s6 hint" data-cs-empty>Aucun article pour l'instant.</p>
+          </fieldset>
+          <fieldset class="fs">
+            <legend>3 · Paiement</legend>
+            <label class="s2 wide">Date de la vente<input name="date" type="date" value="${today}" max="${today}"></label>
+            <label class="s3 wide">Moyen de paiement *<select name="payment"><option value="">Choisir…</option>${Object.entries(me.paymentMethods || {}).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select></label>
+            <label class="s6 ship-notify cs-check"><input type="checkbox" name="sendEmail" checked> Envoyer la facture au client par e-mail (si une adresse est indiquée)</label>
+          </fieldset>
+          <div data-err></div>
+          <div class="form-actions">
+            <button class="btn btn-giallo" type="submit">${label('Valider la vente et créer la facture')}${ARROW}</button>
+            <span class="cs-total">Total : <b data-cs-total>0,00 €</b></span>
+          </div>
+        </form>
+        <aside>
+          <span class="t-caption muted">Facture</span>
+          <div class="preview-card text-normal" data-cs-done style="font-size:14px;letter-spacing:.01em;display:grid;gap:10px">
+            <p>Numéro qui sera attribué : <b style="font-weight:400">${esc(nextInvoiceNumber())}</b></p>
+            <p>Mentions automatiques : « Remise en main propre », moyen de paiement, et pas de droit de rétractation (il ne concerne que la vente à distance).</p>
+          </div>
+        </aside>
+      </div>`;
+    const form = $('[data-counter]', pane), tbody = $('[data-cs-lines]', pane), results = $('[data-cs-results]', pane);
+    const cents = v => Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 100);
+    const draw = () => {
+      tbody.innerHTML = lines.map((l, i) => `
+        <tr data-i="${i}">
+          <td>${l.id ? esc(l.title) : `<input data-f="title" value="${esc(l.title)}" placeholder="Désignation *">`}</td>
+          <td>${l.id ? esc(l.ref) : `<input data-f="ref" value="${esc(l.ref)}" placeholder="Facultatif" style="max-width:110px">`}</td>
+          <td><input data-f="qty" type="number" min="1" max="${l.id ? l.stock : 999}" value="${l.qty}" style="width:70px"></td>
+          <td><input data-f="price" inputmode="decimal" value="${esc(l.price)}" style="width:100px"></td>
+          <td style="white-space:nowrap">${euro(cents(l.price) * (parseInt(l.qty, 10) || 0))}</td>
+          <td><div class="actions"><button type="button" data-rm>Retirer</button></div></td>
+        </tr>`).join('');
+      $('[data-cs-empty]', pane).hidden = lines.length > 0;
+      $('[data-cs-total]', pane).textContent = euro(lines.reduce((t, l) => t + cents(l.price) * (parseInt(l.qty, 10) || 0), 0));
+    };
+    tbody.addEventListener('input', e => {
+      const tr = e.target.closest('[data-i]'); if (!tr || !e.target.dataset.f) return;
+      lines[tr.dataset.i][e.target.dataset.f] = e.target.value;
+      if (e.target.dataset.f !== 'title' && e.target.dataset.f !== 'ref') {
+        tr.children[4].textContent = euro(cents(lines[tr.dataset.i].price) * (parseInt(lines[tr.dataset.i].qty, 10) || 0));
+        $('[data-cs-total]', pane).textContent = euro(lines.reduce((t, l) => t + cents(l.price) * (parseInt(l.qty, 10) || 0), 0));
+      }
+    });
+    tbody.addEventListener('click', e => { const tr = e.target.closest('[data-i]'); if (tr && e.target.closest('[data-rm]')) { lines.splice(tr.dataset.i, 1); draw(); } });
+    $('[data-cs-free]', pane).addEventListener('click', () => { lines.push({ id: null, title: '', ref: '', qty: 1, price: '' }); draw(); tbody.querySelector('tr:last-child [data-f=title]')?.focus(); });
+    const q = $('[data-cs-q]', pane);
+    q.addEventListener('input', () => {
+      const t = q.value.toLowerCase().trim();
+      if (!t) { results.hidden = true; return; }
+      const found = parts.filter(p => p.stock > 0 && [p.ref, p.title, p.brand, p.model].join(' ').toLowerCase().includes(t)).slice(0, 8);
+      results.innerHTML = found.length ? found.map(p => `<button type="button" data-add-part="${esc(p.id)}"><span>${esc(p.ref)} — ${esc(p.title)}<small>${esc(p.brand)} ${esc(p.model)} · ${p.stock} en stock</small></span><b>${euro(p.price)}</b></button>`).join('') : '<p class="hint" style="padding:12px">Aucune pièce en stock ne correspond. Utilisez une ligne libre.</p>';
+      results.hidden = false;
+    });
+    results.addEventListener('click', e => {
+      const b = e.target.closest('[data-add-part]'); if (!b) return;
+      const p = parts.find(x => x.id === b.dataset.addPart);
+      const ex = lines.find(l => l.id === p.id);
+      if (ex) ex.qty = Math.min(p.stock, (parseInt(ex.qty, 10) || 0) + 1);
+      else lines.push({ id: p.id, title: p.title, ref: p.ref, stock: p.stock, qty: 1, price: (p.price / 100).toFixed(2).replace('.', ',') });
+      q.value = ''; results.hidden = true; draw();
+    });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const out = $('[data-err]', form), btn = $('.btn-giallo', form);
+      if (!form.name.value.trim()) { out.innerHTML = '<p class="err">Le nom du client est obligatoire sur une facture.</p>'; form.name.focus(); return; }
+      if (!lines.length) { out.innerHTML = '<p class="err">Ajoutez au moins un article.</p>'; q.focus(); return; }
+      if (!form.payment.value) { out.innerHTML = '<p class="err">Choisissez le moyen de paiement.</p>'; form.payment.focus(); return; }
+      btn.disabled = true;
+      try {
+        const r = await jsonReq('/api/admin/counter-sales', 'POST', {
+          customer: { name: form.name.value, email: form.email.value, phone: form.phone.value, address: { line1: form.line1.value, postal_code: form.postal_code.value, city: form.city.value } },
+          items: lines.map(l => ({ id: l.id, title: l.title, ref: l.ref, qty: l.qty, price: l.price })),
+          date: form.date.value, payment: form.payment.value, sendEmail: form.sendEmail.checked,
+        });
+        const o = r.order;
+        [parts, orders] = await Promise.all([req('/api/admin/parts'), req('/api/admin/orders')]);
+        $('[data-cs-done]', pane).innerHTML = `
+          <p class="ok" style="margin:0">Vente enregistrée : facture <b style="font-weight:400">${esc(o.invoice.number)}</b> (${euro(o.total)})${r.emailed ? (r.emailSimulated ? ', e-mail simulé (e-mails non configurés)' : ', envoyée au client par e-mail') : ''}.</p>
+          <button type="button" class="btn btn-giallo btn-block" data-cs-print>${label('Imprimer la facture')}${ARROW}</button>
+          <button type="button" class="btn btn-outline btn-block" data-cs-pdf>${label('Télécharger le PDF')}</button>
+          <button type="button" class="btn btn-ghost" data-cs-new>Nouvelle vente</button>`;
+        $('[data-cs-print]', pane).addEventListener('click', () => printPdf(`/api/admin/orders/${o.id}/invoice.pdf`));
+        $('[data-cs-pdf]', pane).addEventListener('click', () => download(`/api/admin/orders/${o.id}/invoice.pdf`, `Facture-${o.invoice.number}.pdf`));
+        $('[data-cs-new]', pane).addEventListener('click', () => renderCounter(pane));
+        form.reset(); form.date.value = today; lines = []; draw(); out.innerHTML = '';
+        toast(`Facture ${o.invoice.number} créée`);
+        if (innerWidth < 1000) $('[data-cs-done]', pane).scrollIntoView({ behavior: 'smooth' });
+      } catch (err) { out.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+      btn.disabled = false;
+    });
+    draw();
+  }
+  // Prochain numéro de facture (indicatif : attribué à la validation)
+  function nextInvoiceNumber() {
+    const y = new Date().getFullYear();
+    const n = orders.filter(o => o.invoice && o.invoice.number.startsWith(`F-${y}-`)).length + 1;
+    return `F-${y}-${String(n).padStart(4, '0')}`;
+  }
+
   /* ------------------------------ Mon entreprise ---------------------------- */
   async function renderCompany(pane) {
     pane.innerHTML = '<p class="muted">Chargement…</p>';
@@ -600,6 +753,7 @@
             <legend>Contact et mentions (facultatif)</legend>
             ${f('email', 'E-mail affiché sur les factures', 'type="email"')}
             ${f('phone', 'Téléphone affiché')}
+            ${f('accountantEmail', 'E-mail de votre comptable', 'type="email" placeholder="Pour « Envoyer à la comptable »"')}
             <label class="s6">Mentions en bas de facture<textarea name="legalNotes">${esc(c.legalNotes || '')}</textarea></label>
           </fieldset>
           <div data-err></div>

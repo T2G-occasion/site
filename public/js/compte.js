@@ -160,9 +160,9 @@
       <article class="acc-order">
         <header>
           <div><span class="t-h-sm">Commande n° ${esc(o.number)}</span><br><span class="muted t-caption">${new Date(o.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
-          <span class="pill ${o.shipped ? 'on' : ''}">${o.shipped ? 'Expédiée' : 'En préparation'}</span>
+          <span class="pill ${o.shipped ? 'on' : ''}">${o.channel === 'comptoir' ? 'Remise en main propre' : o.shipped ? 'Expédiée' : 'En préparation'}</span>
         </header>
-        <ol class="acc-steps" aria-label="Avancement">
+        ${o.channel === 'comptoir' ? '' : `<ol class="acc-steps" aria-label="Avancement">
           <li class="done"><b>Payée</b><span>${new Date(o.date).toLocaleDateString('fr-FR')}</span></li>
           <li class="done"><b>En préparation</b><span>sous 48 h</span></li>
           <li class="${o.shipped ? 'done' : ''}"><b>Expédiée</b><span>${o.shipped ? new Date(o.shippedAt).toLocaleDateString('fr-FR') : 'bientôt'}</span></li>
@@ -174,7 +174,7 @@
             ${o.shipment?.trackingNumber ? `<span class="acc-tn">${esc(o.shipment.trackingNumber)}</span>` : '<span class="text-normal">Numéro de suivi non communiqué</span>'}
           </div>
           ${o.shipment?.trackingUrl ? `<a class="btn btn-giallo" href="${esc(o.shipment.trackingUrl)}" target="_blank" rel="noopener">${label('Suivre mon colis')}${ARROW}</a>` : ''}
-        </div>` : `<p class="text-normal muted" style="font-size:14px">Nous préparons votre colis. Vous recevrez un e-mail avec le numéro de suivi dès l'expédition.</p>`}
+        </div>` : `<p class="text-normal muted" style="font-size:14px">Nous préparons votre colis. Vous recevrez un e-mail avec le numéro de suivi dès l'expédition.</p>`}`}
         <ul>${o.items.map(i => `<li><span>${esc(i.title)} <span class="muted">· ${esc(i.ref)}${i.qty > 1 ? ' × ' + i.qty : ''}</span></span><span>${euro(i.price * i.qty)}</span></li>`).join('')}</ul>
         <footer><span class="muted">Livraison ${o.shipping ? euro(o.shipping) : 'offerte'}</span><span class="t-h-sm">${euro(o.total)}</span></footer>
         ${o.invoiceNumber || o.creditNumber ? `<div class="acc-docs">

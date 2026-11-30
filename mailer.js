@@ -143,6 +143,43 @@ module.exports = function createMailer({ baseUrl }) {
       });
     },
 
+    // Vente sur place : facture envoyée au client (si e-mail fourni)
+    counterInvoice(o, pdf) {
+      const first = firstName(o.customer?.name);
+      const n = o.invoice.number;
+      return send({
+        to: o.customer.email,
+        subject: `Votre facture ${n} — T2G.occasion`,
+        attachments: [{ filename: `Facture-${n}.pdf`, content: pdf, contentType: 'application/pdf' }],
+        text: `Bonjour ${first},\n\nMerci pour votre achat chez T2G.occasion. Vous trouverez votre facture n° ${n} (${euro(o.total)}) en pièce jointe.\n\nRetrouvez toutes nos pièces sur ${baseUrl}/catalogue\n\nT2G.occasion`,
+        html: layout({
+          title: 'Votre facture',
+          intro: p(`Bonjour ${esc(first)},`) + p(`Merci pour votre achat chez T2G.occasion. Vous trouverez votre facture <b>n° ${esc(n)}</b> (${euro(o.total)}) en pièce jointe (PDF).`),
+          button: { url: `${baseUrl}/catalogue`, label: 'Voir nos pièces' },
+        }),
+      });
+    },
+
+    // Envoi mensuel à la comptable : ZIP des factures et avoirs + journal des ventes
+    accountantExport(to, month, zipBuf, entries, company = {}) {
+      const label = new Date(month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      const nbF = entries.filter(e => e.kind === 'invoice').length, nbA = entries.length - nbF;
+      const total = entries.reduce((s, e) => s + e.doc.totalTTC, 0);
+      const who = company.name ? `${company.name}${company.tradeName && company.tradeName !== company.name ? ' (' + company.tradeName + ')' : ''}` : 'T2G';
+      return send({
+        to,
+        subject: `${who} — factures de ${label}`,
+        attachments: [{ filename: `factures-T2G-${month}.zip`, content: zipBuf, contentType: 'application/zip' }],
+        text: `Bonjour,\n\nVeuillez trouver ci-joint les pièces de ${label} pour ${who} :\n- ${nbF} facture(s)\n- ${nbA} avoir(s)\n- le journal des ventes (fichier CSV, s'ouvre dans Excel)\nTotal net : ${euro(total)}\n\nCordialement,\n${who}`,
+        html: layout({
+          title: `Factures de ${label}`,
+          intro: p('Bonjour,') + p(`Veuillez trouver ci-joint les pièces comptables de <b>${esc(label)}</b> pour ${esc(who)} :`)
+            + `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.6"><li>${nbF} facture(s)</li><li>${nbA} avoir(s)</li><li>le journal des ventes (fichier CSV, s'ouvre dans Excel)</li></ul>`
+            + p(`Total net du mois : <b>${euro(total)}</b>`) + p('Cordialement,<br>' + esc(who)),
+        }),
+      });
+    },
+
     welcome(c) {
       const url = `${baseUrl}/compte`;
       return send({

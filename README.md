@@ -76,6 +76,8 @@ Au démarrage, la ligne « E-mails → SMTP … » confirme la configuration. Sa
 - **Espace gérant → Commandes** : bouton « Facture … · PDF » sur chaque commande ; « Rembourser cette commande (avoir) » crée un avoir `A-2026-0001` qui annule la facture (le remboursement d'argent se fait dans Stripe) et peut remettre les pièces en vente ; « Exporter pour le comptable (ZIP) » donne les PDF du mois et le journal des ventes (CSV).
 - **Espace gérant → Articles** : chaque pièce vendue affiche le numéro de sa ou ses factures (cliquable).
 - Les commandes payées avant la mise en place des factures reçoivent leur facture au démarrage du serveur.
+- **Espace gérant → Vente sur place** : pour une pièce remise en main propre (atelier, salon, retrait). Client (nom obligatoire), pièces du catalogue (recherche) ou lignes libres (ex. montage), prix modifiable, date et moyen de paiement (espèces, CB sur place, chèque, virement). La facture prend le numéro suivant de la **même série** que le site, indique « Remise en main propre » et le moyen de paiement, sans mention de droit de rétractation ; la pièce sort du stock. Boutons « Imprimer la facture » et « Télécharger le PDF », envoi au client par e-mail en option.
+- **Envoyer à la comptable** : renseignez son e-mail dans « Mon entreprise », puis Commandes → choisissez le mois → « Envoyer à la comptable » (ZIP des factures et avoirs + journal des ventes, avec le canal de vente et le moyen de paiement).
 
 ## Nouveaux arrivages (abonnés)
 

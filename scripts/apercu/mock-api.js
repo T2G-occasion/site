@@ -28,7 +28,7 @@
   } : null;
   const ordersOf = c => db.orders.filter(o => o.status === 'paid' && o.customerId === c.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .map(o => ({ number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, shipment: shipmentOf(o), invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null, address: o.customer?.address || null, demo: true }));
+    .map(o => ({ number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items, subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, channel: o.channel || 'web', shipment: shipmentOf(o), invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null, address: o.customer?.address || null, demo: true }));
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* quota : on garde en mémoire */ } };
   const isAdmin = () => { try { return sessionStorage.getItem('t2g_preview_admin') === '1'; } catch { return false; } };
@@ -56,6 +56,7 @@
   }
   const COMPANY = { name: 'T2G', tradeName: 'T2G PIECES MOTO', legalForm: 'SAS', capital: '1 000 €', address: '14 B rue d\u2019Ezy', postalCode: '27540', city: 'Ivry-la-Bataille', siret: '130 808 942 00010', rcsCity: 'Évreux', vatMode: 'franchise', vatNumber: '', email: '', phone: '', legalNotes: 'Pièces d\u2019occasion contrôlées avant expédition. Garantie légale de conformité et garantie des vices cachés. Droit de rétractation de 14 jours à compter de la réception.' };
   const VAT_MODES = { franchise: { label: 'Franchise de TVA', mention: 'TVA non applicable, art. 293 B du CGI.' }, marge: { label: 'Biens d\u2019occasion (TVA sur la marge)', mention: 'Régime particulier – Biens d\u2019occasion (art. 297 A du CGI).' }, normal: { label: 'TVA au taux normal (20 %)', mention: 'TVA au taux normal de 20 % incluse.' } };
+  const PAYMENT_METHODS = { especes: 'Espèces', cb: 'Carte bancaire (sur place)', cheque: 'Chèque', virement: 'Virement bancaire', autre: 'Autre' };
   const NO_PDF = () => json({ error: 'Aperçu : les PDF (factures, avoirs, export) sont fabriqués par le vrai serveur, pas dans cet aperçu.' }, 501);
 
   async function partFromForm(fd, existing = {}) {
@@ -236,7 +237,7 @@
     }
     if (path === '/api/admin/logout') { setAdmin(false); return json({ ok: true }); }
     if (path.startsWith('/api/admin/') && !isAdmin()) return json({ error: 'Non autorisé' }, 401);
-    if (path === '/api/admin/me') return json({ ok: true, carriers: Object.entries(CARRIERS).map(([id, c]) => ({ id, name: c[0] })), mailConfigured: false, user: db.admin.user, paymentMode: 'demo', categories: CATEGORIES, conditions: CONDITIONS, nextRef: 'T2G-' + String((db.seq || 0) + 1).padStart(4, '0') });
+    if (path === '/api/admin/me') return json({ ok: true, paymentMethods: PAYMENT_METHODS, carriers: Object.entries(CARRIERS).map(([id, c]) => ({ id, name: c[0] })), mailConfigured: false, user: db.admin.user, paymentMode: 'demo', categories: CATEGORIES, conditions: CONDITIONS, nextRef: 'T2G-' + String((db.seq || 0) + 1).padStart(4, '0') });
     if (path === '/api/admin/account') {
       if (String(body.current) !== db.admin.password) return json({ error: 'Mot de passe actuel incorrect' }, 400);
       const user = String(body.username || '').trim() || db.admin.user;
@@ -263,6 +264,44 @@
       db.parts[i] = part; save(); return json(part);
     }
     if (/\.pdf$|\/invoices\/export$/.test(path)) return NO_PDF();
+    // Vente sur place : même numérotation de factures
+    if (path === '/api/admin/counter-sales') {
+      const cust = body.customer || {};
+      if (!String(cust.name || '').trim()) return json({ error: 'Le nom du client est obligatoire sur une facture' }, 400);
+      if (!PAYMENT_METHODS[body.payment]) return json({ error: 'Choisissez le moyen de paiement' }, 400);
+      const items = [];
+      for (const l of body.items || []) {
+        const qty = Math.floor(+l.qty), price = Math.round(parseFloat(String(l.price).replace(',', '.')) * 100);
+        if (!(qty >= 1) || !(price > 0)) return json({ error: 'Quantité ou prix invalide' }, 400);
+        if (l.id) {
+          const p = db.parts.find(x => x.id === l.id);
+          if (!p || qty > p.stock) return json({ error: `Stock insuffisant pour « ${p ? p.title : '?'} »` }, 409);
+          items.push({ id: p.id, ref: p.ref, title: p.title, price, qty });
+        } else {
+          if (!String(l.title || '').trim()) return json({ error: 'Donnez une désignation à chaque ligne libre' }, 400);
+          items.push({ id: null, ref: l.ref || '', title: l.title.trim(), price, qty });
+        }
+      }
+      if (!items.length) return json({ error: 'Ajoutez au moins un article' }, 400);
+      items.forEach(it => { if (it.id) { const p = db.parts.find(x => x.id === it.id); p.stock -= it.qty; } });
+      const total = items.reduce((t, i) => t + i.price * i.qty, 0), now = new Date().toISOString();
+      const a = cust.address || {};
+      const o = { id: crypto.randomUUID(), status: 'paid', channel: 'comptoir', items, subtotal: total, shipping: 0, total, paymentLabel: PAYMENT_METHODS[body.payment],
+        customer: { name: cust.name.trim(), email: cust.email || null, phone: cust.phone || null, address: a.line1 || a.city ? { line1: a.line1, postal_code: a.postal_code, city: a.city, country: 'FR' } : null },
+        createdAt: now, paidAt: now, shippedAt: now };
+      o.sessionId = 'comptoir_' + o.id;
+      const y = new Date().getFullYear(); db.invoiceSeq ??= {}; db.invoiceSeq[y] = (db.invoiceSeq[y] || 0) + 1;
+      o.invoice = { number: `F-${y}-${String(db.invoiceSeq[y]).padStart(4, '0')}`, date: now, saleDate: now, totalTTC: total };
+      db.orders.push(o); save();
+      return json({ ok: true, order: o, emailed: !!(body.sendEmail && cust.email), emailSimulated: true });
+    }
+    if (path === '/api/admin/invoices/send') {
+      const to = db.company?.accountantEmail;
+      if (!to) return json({ error: 'Indiquez l\'e-mail de votre comptable dans « Mon entreprise »' }, 400);
+      const n = db.orders.filter(o => o.invoice?.date.startsWith(body.month)).length + db.orders.filter(o => o.creditNote?.date.startsWith(body.month)).length;
+      if (!n) return json({ error: 'Aucune facture ni aucun avoir pour ce mois' }, 400);
+      return json({ ok: true, to, count: n, simulated: true });
+    }
     if (path === '/api/admin/company') {
       db.company ??= { ...COMPANY };
       if (method === 'PUT') {

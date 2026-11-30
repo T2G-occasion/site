@@ -124,6 +124,18 @@
     .credit-box .hint { font-size: 12px; color: var(--steel); text-transform: none; letter-spacing: .01em; }
     .credit-box .ship-notify { display: flex; gap: 10px; align-items: center; font-size: 13px; color: var(--anvil); text-transform: none; letter-spacing: .01em; }
     @media (max-width: 560px) { .inv-docs { align-items: flex-start; } }
+    .cs-search { position: relative; }
+    .cs-search input { width: 100%; }
+    .cs-results { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: #fff; border: 1px solid var(--carbony); max-height: 320px; overflow: auto; }
+    .cs-results button { display: flex; justify-content: space-between; gap: 16px; width: 100%; text-align: left; padding: 10px 14px; border-bottom: 1px solid #eee; font-size: 14px; text-transform: none; letter-spacing: .01em; }
+    .cs-results button:hover { background: var(--marble); }
+    .cs-results small { display: block; color: var(--steel); font-size: 12px; }
+    .cs-lines input { border: 1px solid var(--ash); padding: 8px 10px; font-size: 15px; width: 100%; text-transform: none; letter-spacing: .01em; }
+    .cs-total { font-size: 20px; margin-left: auto; align-self: center; }
+    .cs-total b { font-weight: 400; }
+    .form .cs-check { display: flex; flex-direction: row; gap: 10px; align-items: center; font-size: 14px; color: var(--anvil); text-transform: none; letter-spacing: .01em; }
+    .form .cs-check input { width: 18px; height: 18px; accent-color: #000; }
+    @media (max-width: 760px) { .cs-lines tr { grid-template-columns: 1fr 1fr; } .cs-lines td { display: block; } }
     .pw { position: relative; }
     .pw button { position: absolute; right: 8px; top: 50%; translate: 0 -50%; font-size: 11px; color: var(--steel); padding: 6px; }
     .account { max-width: 560px; }

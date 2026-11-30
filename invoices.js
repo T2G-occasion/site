@@ -45,9 +45,9 @@ function sellerLines(co) {
 }
 
 // Montants : les prix du site sont TTC (centimes). En TVA normale, on calcule le HT ligne par ligne.
-function computeLines(items, shippingCents, vatMode) {
+function computeLines(items, shippingCents, vatMode, withShipping = true) {
   const lines = items.map(i => ({ title: i.title, ref: i.ref, detail: i.detail || '', qty: i.qty, unit: i.price, total: i.price * i.qty }));
-  lines.push({ title: 'Livraison', ref: '', detail: shippingCents ? '' : 'Offerte', qty: 1, unit: shippingCents, total: shippingCents });
+  if (withShipping) lines.push({ title: 'Livraison', ref: '', detail: shippingCents ? '' : 'Offerte', qty: 1, unit: shippingCents, total: shippingCents });
   const totalTTC = lines.reduce((s, l) => s + l.total, 0);
   if (vatMode === 'normal') {
     lines.forEach(l => { l.unitHT = Math.round(l.unit / 1.2); l.totalHT = l.unitHT * l.qty; });
@@ -77,11 +77,13 @@ function issueInvoice(db, order, partsById = {}) {
     number: `F-${year}-${String(db.data.invoiceSeq[year]).padStart(4, '0')}`,
     date, saleDate,
     orderNumber: order.id.slice(0, 8).toUpperCase(),
-    seller: co,
-    customer: { name: order.customer?.name || '', email: order.customer?.email || '', address: order.customer?.address || null },
-    payment: order.demo ? 'Carte bancaire (démonstration)' : 'Carte bancaire (Stripe)',
+    // Vente sur place : pas de droit de rétractation (réservé à la vente à distance)
+    seller: order.channel === 'comptoir' ? { ...co, legalNotes: String(co.legalNotes || '').replace(/[^.]*rétractation[^.]*\.\s*/gi, '').trim() } : co,
+    customer: { name: order.customer?.name || '', email: order.customer?.email || '', phone: order.customer?.phone || '', address: order.customer?.address || null },
+    payment: order.paymentLabel || (order.demo ? 'Carte bancaire (démonstration)' : 'Carte bancaire (Stripe)'),
+    delivery: order.channel === 'comptoir' ? 'Remise en main propre' : 'Envoi par transporteur',
     vatMode: co.vatMode,
-    ...computeLines(items, order.shipping || 0, co.vatMode),
+    ...computeLines(items, order.shipping || 0, co.vatMode, order.channel !== 'comptoir' || order.shipping > 0),
   };
   return order.invoice;
 }
@@ -97,7 +99,7 @@ function issueCreditNote(db, order, reason = '') {
   order.creditNote = {
     number: `A-${year}-${String(db.data.creditSeq[year]).padStart(4, '0')}`,
     date, invoiceNumber: inv.number, orderNumber: inv.orderNumber, reason: String(reason || '').slice(0, 300),
-    seller: { ...DEFAULT_COMPANY, ...(db.data.company || {}) }, customer: inv.customer, vatMode: inv.vatMode,
+    seller: { ...DEFAULT_COMPANY, ...(db.data.company || {}) }, customer: inv.customer, vatMode: inv.vatMode, payment: inv.payment, delivery: inv.delivery,
     lines: inv.lines.map(l => ({ ...l, unit: neg(l.unit), total: neg(l.total), ...(l.unitHT != null ? { unitHT: neg(l.unitHT), totalHT: neg(l.totalHT) } : {}) })),
     totalHT: inv.totalHT != null ? neg(inv.totalHT) : null, vat: inv.vat != null ? neg(inv.vat) : null, totalTTC: neg(inv.totalTTC),
   };
@@ -132,7 +134,8 @@ function renderPdf(docData, kind = 'invoice') {
     const yLeft = doc.y;
     const a = docData.customer.address;
     doc.font('Helvetica-Bold').text(docData.customer.name || '—', W / 2 + 10, y + 14, { width: W / 2 - M - 10 });
-    doc.font('Helvetica').text([a?.line1, a?.line2, a ? `${a.postal_code || ''} ${a.city || ''}`.trim() : '', a?.country && a.country !== 'FR' ? a.country : (a ? 'France' : ''), docData.customer.email].filter(Boolean).join('\n'), { width: W / 2 - M - 10, lineGap: 1.5 });
+    doc.font('Helvetica').text([a?.line1, a?.line2, a ? `${a.postal_code || ''} ${a.city || ''}`.trim() : '', a?.country && a.country !== 'FR' ? a.country : (a ? 'France' : ''), docData.customer.email, docData.customer.phone].filter(Boolean).join('\n'), { width: W / 2 - M - 10, lineGap: 1.5 });
+    if (docData.delivery) { doc.moveDown(0.5); label('Livraison', W / 2 + 10, doc.y); doc.fill(INK).font('Helvetica').fontSize(9.5).text(docData.delivery, W / 2 + 10, doc.y + 4, { width: W / 2 - M - 10 }); }
     y = Math.max(yLeft, doc.y) + 18;
 
     // Méta
@@ -208,8 +211,9 @@ function renderPdf(docData, kind = 'invoice') {
 function salesJournalCsv(entries) {
   const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const num = c => (c / 100).toFixed(2).replace('.', ',');
-  const rows = [['DATE', 'TYPE', 'NUMERO', 'COMMANDE', 'CLIENT', 'EMAIL', 'TOTAL_HT', 'TVA', 'TOTAL_TTC', 'REGIME_TVA', 'FACTURE_LIEE']]
-    .concat(entries.map(e => [frDate(e.doc.date), e.kind === 'credit' ? 'Avoir' : 'Facture', e.doc.number, e.doc.orderNumber, e.doc.customer.name, e.doc.customer.email,
+  const rows = [['DATE', 'TYPE', 'NUMERO', 'COMMANDE', 'CANAL', 'PAIEMENT', 'CLIENT', 'EMAIL', 'TOTAL_HT', 'TVA', 'TOTAL_TTC', 'REGIME_TVA', 'FACTURE_LIEE']]
+    .concat(entries.map(e => [frDate(e.doc.date), e.kind === 'credit' ? 'Avoir' : 'Facture', e.doc.number, e.doc.orderNumber,
+      e.doc.delivery === 'Remise en main propre' ? 'Vente sur place' : 'Site internet', e.doc.payment || '', e.doc.customer.name, e.doc.customer.email,
       num(e.doc.totalHT ?? e.doc.totalTTC), num(e.doc.vat ?? 0), num(e.doc.totalTTC), (VAT_MODES[e.doc.vatMode] || {}).label || '', e.kind === 'credit' ? e.doc.invoiceNumber : '']));
   return '﻿' + rows.map(r => r.map(cell).join(';')).join('\r\n');
 }
