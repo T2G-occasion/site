@@ -421,8 +421,9 @@ button { background: none; border: 0; cursor: pointer; }
 .footer-news-msg.ok { color: var(--giallo); background: none; border: 0; padding: 0; }
 .footer-news-msg.err { color: #ff8a8a; background: none; border: 0; padding: 0; }
 @media (max-width: 420px) { .footer-news-row { flex-direction: column; } .footer-news-btn { justify-content: center; padding: 14px; } }
-.footer-giant { font-size: 21vw; line-height: .8; letter-spacing: -.01em; margin: 48px 0 24px; color: transparent; -webkit-text-stroke: 1px var(--anvil); white-space: nowrap; display: flex; }
-.footer-giant span { display: inline-block; transition: color .4s, -webkit-text-stroke-color .4s; }
+/* Le mot géant prend toute la largeur disponible sans jamais dépasser (téléphone comme ordinateur) */
+.footer-giant { line-height: .8; margin: 48px 0 24px; color: transparent; -webkit-text-stroke: 1px var(--anvil); white-space: nowrap; display: flex; container-type: inline-size; }
+.footer-giant span { display: inline-block; font-size: 18vw; font-size: 21cqi; letter-spacing: -.01em; transition: color .4s, -webkit-text-stroke-color .4s; }
 .footer-giant span:hover { color: var(--white); -webkit-text-stroke-color: var(--white); }
 .footer-giant span.dot:hover { color: var(--giallo); -webkit-text-stroke-color: var(--giallo); }
 .footer-top > :first-child { display: flex; flex-direction: column; align-items: flex-start; }
