@@ -18,6 +18,11 @@ Boutique en ligne de pièces détachées moto d'occasion (Node.js + Express, sto
 - Tester les parcours dans Chromium/Playwright (déjà installé) sur ordinateur et téléphone (390 px), puis supprimer `data/db.json` et les fichiers de test de `public/uploads/` avant de committer.
 - Identifiants gérant par défaut du vrai serveur : `gerant` / `change-moi`.
 
+## Factures (`invoices.js`)
+- Ne jamais modifier une facture ou un avoir déjà émis (`order.invoice`, `order.creditNote`) ni réutiliser un numéro : obligation légale. Toute correction passe par un avoir.
+- Les informations de l'entreprise viennent de `db.data.company` (onglet « Mon entreprise »), copiées dans la facture au moment de l'émission.
+- Contrôler un PDF : `pdftoppm -png -r 70 fichier.pdf sortie` puis regarder l'image.
+
 ## Règles
 - Ne jamais committer `.env`, `data/`, `public/uploads/*` ni `apercu/`.
 - Design : noir/blanc, un seul accent bleu `#00aeef` (variable `--giallo` dans `style.css`), majuscules Barlow Condensed, angles droits, pas d'ombres.

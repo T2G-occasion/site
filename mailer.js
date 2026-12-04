@@ -42,12 +42,13 @@ module.exports = function createMailer({ baseUrl }) {
   const firstName = name => (String(name || '').trim().split(/\s+/)[0]) || 'et merci';
   const formatAddress = a => a ? [a.line1, a.line2, [a.postal_code, a.city].filter(Boolean).join(' '), a.country && a.country !== 'FR' ? a.country : ''].filter(Boolean).join(', ') : '';
 
-  async function send({ to, subject, html, text }) {
+  async function send({ to, subject, html, text, attachments }) {
     if (!transport) {
-      console.log(`\n✉  [E-MAIL NON ENVOYÉ — SMTP non configuré]\n   À : ${to}\n   Objet : ${subject}\n   ${text.replace(/\n/g, '\n   ')}\n`);
+      const pj = (attachments || []).map(a => a.filename).join(', ');
+      console.log(`\n✉  [E-MAIL NON ENVOYÉ — SMTP non configuré]\n   À : ${to}\n   Objet : ${subject}${pj ? '\n   Pièce jointe : ' + pj : ''}\n   ${text.replace(/\n/g, '\n   ')}\n`);
       return { simulated: true };
     }
-    return transport.sendMail({ from, to, subject, html, text });
+    return transport.sendMail({ from, to, subject, html, text, attachments });
   }
 
   return {
@@ -82,7 +83,7 @@ module.exports = function createMailer({ baseUrl }) {
       });
     },
 
-    orderConfirmation(o) {
+    orderConfirmation(o, invoicePdf) {
       const first = firstName(o.customer?.name);
       const num = o.id.slice(0, 8).toUpperCase();
       const lines = o.items.map(i => `${i.title} (réf. ${i.ref})${i.qty > 1 ? ' × ' + i.qty : ''} — ${euro(i.price * i.qty)}`);
@@ -91,7 +92,8 @@ module.exports = function createMailer({ baseUrl }) {
       return send({
         to: o.customer.email,
         subject: `Commande n° ${num} confirmée — T2G.occasion`,
-        text: `Bonjour ${first},\n\nMerci pour votre commande n° ${num} ! Votre paiement est bien reçu.\n\n${lines.join('\n')}\nLivraison : ${o.shipping ? euro(o.shipping) : 'offerte'}\nTotal payé : ${euro(o.total)}\n${addr ? `\nLivraison à : ${addr}\n` : ''}\nNous préparons votre colis et vous enverrons le numéro de suivi dès l'expédition (sous 48 h ouvrées).\nSuivi de vos commandes : ${baseUrl}/compte#commandes\n\nT2G.occasion`,
+        attachments: invoicePdf && o.invoice ? [{ filename: `Facture-${o.invoice.number}.pdf`, content: invoicePdf, contentType: 'application/pdf' }] : undefined,
+        text: `Bonjour ${first},\n\nMerci pour votre commande n° ${num} ! Votre paiement est bien reçu.${invoicePdf && o.invoice ? `\nVotre facture n° ${o.invoice.number} est jointe à cet e-mail.` : ''}\n\n${lines.join('\n')}\nLivraison : ${o.shipping ? euro(o.shipping) : 'offerte'}\nTotal payé : ${euro(o.total)}\n${addr ? `\nLivraison à : ${addr}\n` : ''}\nNous préparons votre colis et vous enverrons le numéro de suivi dès l'expédition (sous 48 h ouvrées).\nSuivi de vos commandes : ${baseUrl}/compte#commandes\n\nT2G.occasion`,
         html: layout({
           title: 'Commande confirmée',
           intro: p(`Bonjour ${esc(first)},`) + p(`Merci pour votre commande <b>n° ${num}</b> ! Votre paiement est bien reçu.`)
@@ -99,7 +101,8 @@ module.exports = function createMailer({ baseUrl }) {
                <tr><td style="padding:8px 0;font-size:14px;color:#7d7d7d">Livraison</td><td align="right" style="padding:8px 0;font-size:14px;color:#7d7d7d">${o.shipping ? euro(o.shipping) : 'Offerte'}</td></tr>
                <tr><td style="padding:8px 0;font-size:18px">Total payé</td><td align="right" style="padding:8px 0;font-size:18px;white-space:nowrap">${euro(o.total)}</td></tr></table>`
             + (addr ? p(`<span style="color:#7d7d7d;font-size:13px">Livraison à :</span><br>${esc(addr)}`) : '')
-            + p('Nous préparons votre colis et vous enverrons le numéro de suivi dès l\'expédition (sous 48 h ouvrées).'),
+            + p('Nous préparons votre colis et vous enverrons le numéro de suivi dès l\'expédition (sous 48 h ouvrées).')
+            + (invoicePdf && o.invoice ? p(`<span style="color:#7d7d7d;font-size:13px">Votre facture n° ${esc(o.invoice.number)} est jointe à cet e-mail (PDF). Elle reste téléchargeable dans votre compte.</span>`) : ''),
           button: { url: `${baseUrl}/compte#commandes`, label: 'Suivre ma commande' },
         }),
       });
@@ -136,6 +139,43 @@ module.exports = function createMailer({ baseUrl }) {
           intro: p('Bonjour,') + p('Votre inscription est confirmée : vous serez prévenu par e-mail dès que de nouvelles pièces seront mises en ligne sur T2G.occasion.'),
           button: { url: `${baseUrl}/catalogue`, label: 'Voir le catalogue' },
           after: p(`<span style="color:#7d7d7d;font-size:12px">Vous recevez cet e-mail car cette adresse a été inscrite aux nouveaux arrivages sur notre site. <a href="${esc(unsubscribeUrl)}" style="color:#7d7d7d">Se désinscrire</a></span>`),
+        }),
+      });
+    },
+
+    // Vente sur place : facture envoyée au client (si e-mail fourni)
+    counterInvoice(o, pdf) {
+      const first = firstName(o.customer?.name);
+      const n = o.invoice.number;
+      return send({
+        to: o.customer.email,
+        subject: `Votre facture ${n} — T2G.occasion`,
+        attachments: [{ filename: `Facture-${n}.pdf`, content: pdf, contentType: 'application/pdf' }],
+        text: `Bonjour ${first},\n\nMerci pour votre achat chez T2G.occasion. Vous trouverez votre facture n° ${n} (${euro(o.total)}) en pièce jointe.\n\nRetrouvez toutes nos pièces sur ${baseUrl}/catalogue\n\nT2G.occasion`,
+        html: layout({
+          title: 'Votre facture',
+          intro: p(`Bonjour ${esc(first)},`) + p(`Merci pour votre achat chez T2G.occasion. Vous trouverez votre facture <b>n° ${esc(n)}</b> (${euro(o.total)}) en pièce jointe (PDF).`),
+          button: { url: `${baseUrl}/catalogue`, label: 'Voir nos pièces' },
+        }),
+      });
+    },
+
+    // Envoi mensuel à la comptable : ZIP des factures et avoirs + journal des ventes
+    accountantExport(to, month, zipBuf, entries, company = {}) {
+      const label = new Date(month + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+      const nbF = entries.filter(e => e.kind === 'invoice').length, nbA = entries.length - nbF;
+      const total = entries.reduce((s, e) => s + e.doc.totalTTC, 0);
+      const who = company.name ? `${company.name}${company.tradeName && company.tradeName !== company.name ? ' (' + company.tradeName + ')' : ''}` : 'T2G';
+      return send({
+        to,
+        subject: `${who} — factures de ${label}`,
+        attachments: [{ filename: `factures-T2G-${month}.zip`, content: zipBuf, contentType: 'application/zip' }],
+        text: `Bonjour,\n\nVeuillez trouver ci-joint les pièces de ${label} pour ${who} :\n- ${nbF} facture(s)\n- ${nbA} avoir(s)\n- le journal des ventes (fichier CSV, s'ouvre dans Excel)\nTotal net : ${euro(total)}\n\nCordialement,\n${who}`,
+        html: layout({
+          title: `Factures de ${label}`,
+          intro: p('Bonjour,') + p(`Veuillez trouver ci-joint les pièces comptables de <b>${esc(label)}</b> pour ${esc(who)} :`)
+            + `<ul style="margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.6"><li>${nbF} facture(s)</li><li>${nbA} avoir(s)</li><li>le journal des ventes (fichier CSV, s'ouvre dans Excel)</li></ul>`
+            + p(`Total net du mois : <b>${euro(total)}</b>`) + p('Cordialement,<br>' + esc(who)),
         }),
       });
     },

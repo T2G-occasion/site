@@ -160,9 +160,9 @@
       <article class="acc-order">
         <header>
           <div><span class="t-h-sm">Commande n° ${esc(o.number)}</span><br><span class="muted t-caption">${new Date(o.date).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div>
-          <span class="pill ${o.shipped ? 'on' : ''}">${o.shipped ? 'Expédiée' : 'En préparation'}</span>
+          <span class="pill ${o.shipped ? 'on' : ''}">${o.channel === 'comptoir' ? 'Remise en main propre' : o.shipped ? 'Expédiée' : 'En préparation'}</span>
         </header>
-        <ol class="acc-steps" aria-label="Avancement">
+        ${o.channel === 'comptoir' ? '' : `<ol class="acc-steps" aria-label="Avancement">
           <li class="done"><b>Payée</b><span>${new Date(o.date).toLocaleDateString('fr-FR')}</span></li>
           <li class="done"><b>En préparation</b><span>sous 48 h</span></li>
           <li class="${o.shipped ? 'done' : ''}"><b>Expédiée</b><span>${o.shipped ? new Date(o.shippedAt).toLocaleDateString('fr-FR') : 'bientôt'}</span></li>
@@ -174,10 +174,25 @@
             ${o.shipment?.trackingNumber ? `<span class="acc-tn">${esc(o.shipment.trackingNumber)}</span>` : '<span class="text-normal">Numéro de suivi non communiqué</span>'}
           </div>
           ${o.shipment?.trackingUrl ? `<a class="btn btn-giallo" href="${esc(o.shipment.trackingUrl)}" target="_blank" rel="noopener">${label('Suivre mon colis')}${ARROW}</a>` : ''}
-        </div>` : `<p class="text-normal muted" style="font-size:14px">Nous préparons votre colis. Vous recevrez un e-mail avec le numéro de suivi dès l'expédition.</p>`}
+        </div>` : `<p class="text-normal muted" style="font-size:14px">Nous préparons votre colis. Vous recevrez un e-mail avec le numéro de suivi dès l'expédition.</p>`}`}
         <ul>${o.items.map(i => `<li><span>${esc(i.title)} <span class="muted">· ${esc(i.ref)}${i.qty > 1 ? ' × ' + i.qty : ''}</span></span><span>${euro(i.price * i.qty)}</span></li>`).join('')}</ul>
         <footer><span class="muted">Livraison ${o.shipping ? euro(o.shipping) : 'offerte'}</span><span class="t-h-sm">${euro(o.total)}</span></footer>
+        ${o.invoiceNumber || o.creditNumber ? `<div class="acc-docs">
+          ${o.invoiceNumber ? `<button type="button" class="link-btn" data-doc="facture" data-num="${esc(o.number)}" data-file="Facture-${esc(o.invoiceNumber)}.pdf">Télécharger la facture ${esc(o.invoiceNumber)} (PDF)</button>` : ''}
+          ${o.creditNumber ? `<button type="button" class="link-btn" data-doc="avoir" data-num="${esc(o.number)}" data-file="Avoir-${esc(o.creditNumber)}.pdf">Télécharger l'avoir ${esc(o.creditNumber)} (PDF)</button>` : ''}
+        </div>` : ''}
       </article>`).join('')}</div>`;
+    pane.addEventListener('click', async e => {
+      const b = e.target.closest('[data-doc]'); if (!b) return;
+      try {
+        const r = await fetch(`/api/account/orders/${encodeURIComponent(b.dataset.num)}/${b.dataset.doc}.pdf`);
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Téléchargement impossible');
+        const href = URL.createObjectURL(await r.blob());
+        const a = Object.assign(document.createElement('a'), { href, download: b.dataset.file });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(href), 4000);
+      } catch (err) { toast(err.message); }
+    });
   }
 
   function paneInfo(pane, c) {

@@ -21,6 +21,8 @@ const SHIP_COUNTRIES = (process.env.SHIP_COUNTRIES || 'FR,BE,LU,CH,DE,ES,IT,NL,P
 
 const stripe = STRIPE_SECRET_KEY ? require('stripe')(STRIPE_SECRET_KEY) : null;
 const mailer = require('./mailer')({ baseUrl: BASE_URL });
+const invoices = require('./invoices');
+const JSZip = require('jszip');
 const RESET_MINUTES = 60;
 
 const DATA_DIR = path.join(__dirname, 'data');
@@ -55,6 +57,7 @@ const db = {
 db.load();
 db.data.customers ??= [];
 db.data.subscribers ??= [];
+db.data.company ??= { ...invoices.DEFAULT_COMPANY };
 
 const CATEGORIES = [
   'Moteur', 'Échappement', 'Freinage', 'Carénage', 'Éclairage', 'Électricité',
@@ -304,11 +307,13 @@ function fulfillOrder(sessionId, session) {
     const p = db.data.parts.find(x => x.id === it.id);
     if (p) p.stock = Math.max(0, p.stock - it.qty);
   }
+  invoices.issueInvoice(db, order, Object.fromEntries(db.data.parts.map(p => [p.id, p])));
   db.save();
-  console.log(`✓ Commande payée ${order.id} — ${(order.total / 100).toFixed(2)} €`);
+  console.log(`✓ Commande payée ${order.id} — ${(order.total / 100).toFixed(2)} € — facture ${order.invoice.number}`);
   // Pas d'e-mail pour une commande de démonstration passée sans compte (adresse fictive)
   if (order.customer.email && !(order.demo && !order.customerId)) {
-    mailer.orderConfirmation(order)
+    invoices.renderPdf(order.invoice)
+      .then(pdf => mailer.orderConfirmation(order, pdf))
       .then(() => { order.confirmationSentAt = new Date().toISOString(); db.save(); })
       .catch(e => console.error('E-mail de confirmation de commande :', e.message));
   }
@@ -389,7 +394,7 @@ app.post('/api/admin/logout', (req, res) => {
 });
 app.get('/api/admin/me', requireAdmin, (req, res) => res.json({
   ok: true, user: db.data.admin.user, paymentMode: stripe ? 'stripe' : 'demo',
-  categories: CATEGORIES, conditions: CONDITIONS, carriers: Object.entries(CARRIERS).map(([id, c]) => ({ id, name: c.name })), mailConfigured: mailer.configured, nextRef: 'T2G-' + String((db.data.seq || 0) + 1).padStart(4, '0'),
+  categories: CATEGORIES, conditions: CONDITIONS, carriers: Object.entries(CARRIERS).map(([id, c]) => ({ id, name: c.name })), paymentMethods: PAYMENT_METHODS, mailConfigured: mailer.configured, nextRef: 'T2G-' + String((db.data.seq || 0) + 1).padStart(4, '0'),
 }));
 app.post('/api/admin/account', requireAdmin, (req, res) => {
   const { current = '', username = '', password = '' } = req.body || {};
@@ -588,6 +593,7 @@ const ordersOf = c => db.data.orders
     number: o.id.slice(0, 8).toUpperCase(), date: o.paidAt || o.createdAt, items: o.items,
     subtotal: o.subtotal, shipping: o.shipping, total: o.total, shipped: !!o.shippedAt, shippedAt: o.shippedAt || null, shipment: shipmentOf(o),
     address: o.customer?.address || null, demo: !!o.demo,
+    invoiceNumber: o.invoice?.number || null, creditNumber: o.creditNote?.number || null, channel: o.channel || 'web',
   }));
 
 const clientAttempts = new Map();
@@ -814,6 +820,179 @@ app.delete('/api/admin/subscribers/:email', requireAdmin, (req, res) => {
   if (c) c.newsletter = false;
   db.save();
   res.json({ ok: true });
+});
+
+/* -------------------------------- Factures -------------------------------- */
+const partsIndex = () => Object.fromEntries(db.data.parts.map(p => [p.id, p]));
+const sendPdf = (res, buf, filename) => {
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `inline; filename="${filename}"`);
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.send(buf);
+};
+// Commandes payées avant l'arrivée des factures : on les facture dans l'ordre chronologique
+(() => {
+  const todo = db.data.orders.filter(o => o.status === 'paid' && !o.invoice).sort((a, b) => (a.paidAt || a.createdAt).localeCompare(b.paidAt || b.createdAt));
+  if (!todo.length) return;
+  const idx = partsIndex();
+  todo.forEach(o => invoices.issueInvoice(db, o, idx));
+  db.save();
+  console.log(`  Factures      →  ${todo.length} facture(s) émise(s) pour des commandes déjà payées`);
+})();
+
+// Informations de l'entreprise (onglet « Mon entreprise »)
+app.get('/api/admin/company', requireAdmin, (req, res) => res.json({ company: db.data.company, vatModes: invoices.VAT_MODES, mailConfigured: mailer.configured }));
+app.put('/api/admin/company', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const str = (k, n = 120) => String(b[k] ?? '').trim().slice(0, n);
+  const co = {
+    name: str('name'), tradeName: str('tradeName'), legalForm: str('legalForm', 40), capital: str('capital', 40),
+    address: str('address'), postalCode: str('postalCode', 12), city: str('city', 80), siret: str('siret', 20),
+    rcsCity: str('rcsCity', 60), vatMode: invoices.VAT_MODES[b.vatMode] ? b.vatMode : 'franchise', vatNumber: str('vatNumber', 30),
+    email: str('email'), phone: str('phone', 30), legalNotes: str('legalNotes', 1200),
+    accountantEmail: normEmail(b.accountantEmail),
+  };
+  if (co.accountantEmail && !EMAIL_RE.test(co.accountantEmail)) return res.status(400).json({ error: 'E-mail de la comptable invalide' });
+  const missing = [['name', 'Dénomination'], ['legalForm', 'Forme juridique'], ['address', 'Adresse'], ['postalCode', 'Code postal'], ['city', 'Ville'], ['siret', 'SIRET']].filter(([k]) => !co[k]).map(([, l]) => l);
+  if (missing.length) return res.status(400).json({ error: 'À compléter : ' + missing.join(', ') });
+  if (co.siret.replace(/\s/g, '').length !== 14 || /\D/.test(co.siret.replace(/\s/g, ''))) return res.status(400).json({ error: 'Le SIRET doit comporter 14 chiffres' });
+  if (co.vatMode !== 'franchise' && !co.vatNumber) return res.status(400).json({ error: 'Indiquez votre numéro de TVA intracommunautaire pour ce régime' });
+  db.data.company = co;
+  db.save();
+  res.json({ ok: true, company: co });
+});
+// Facture d'exemple avec les informations actuelles (rien n'est numéroté ni enregistré)
+app.get('/api/admin/invoices/sample.pdf', requireAdmin, async (req, res) => {
+  const fake = { data: { company: db.data.company, invoiceSeq: {} } };
+  const order = {
+    id: 'exemple0-0000', status: 'paid', paidAt: new Date().toISOString(), shipping: 0,
+    items: db.data.parts.slice(0, 2).map(p => ({ id: p.id, title: p.title, ref: p.ref, price: p.price, qty: 1 })),
+    customer: { name: 'Client Exemple', email: 'client@exemple.fr', address: { line1: '1 rue de l\'Exemple', postal_code: '75001', city: 'Paris', country: 'FR' } },
+  };
+  invoices.issueInvoice(fake, order, partsIndex());
+  order.invoice.number = 'F-EXEMPLE';
+  sendPdf(res, await invoices.renderPdf(order.invoice), 'Facture-exemple.pdf');
+});
+app.get('/api/admin/orders/:id/invoice.pdf', requireAdmin, async (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.invoice) return res.status(404).json({ error: 'Facture introuvable' });
+  sendPdf(res, await invoices.renderPdf(o.invoice), `Facture-${o.invoice.number}.pdf`);
+});
+app.get('/api/admin/orders/:id/credit.pdf', requireAdmin, async (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.creditNote) return res.status(404).json({ error: 'Avoir introuvable' });
+  sendPdf(res, await invoices.renderPdf(o.creditNote, 'credit'), `Avoir-${o.creditNote.number}.pdf`);
+});
+// Avoir (remboursement) : annule la facture. Le remboursement lui-même se fait dans Stripe.
+app.post('/api/admin/orders/:id/credit', requireAdmin, (req, res) => {
+  const o = db.data.orders.find(x => x.id === req.params.id);
+  if (!o?.invoice) return res.status(400).json({ error: 'Cette commande n\'a pas de facture' });
+  if (o.creditNote) return res.status(400).json({ error: 'Un avoir existe déjà pour cette commande' });
+  invoices.issueCreditNote(db, o, req.body?.reason);
+  if (req.body?.restock) for (const it of o.items) { const p = db.data.parts.find(x => x.id === it.id); if (p) p.stock += it.qty; }
+  o.refundedAt = new Date().toISOString();
+  db.save();
+  res.json({ ok: true, creditNote: o.creditNote });
+});
+// Export comptable : toutes les factures et avoirs d'un mois (ZIP de PDF + journal des ventes)
+app.get('/api/admin/invoices/export', requireAdmin, async (req, res) => {
+  const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : new Date().toISOString().slice(0, 7);
+  const { entries, buf } = await monthArchive(month);
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="factures-T2G-${month}.zip"`);
+  res.setHeader('X-Count', String(entries.length));
+  res.send(buf);
+});
+// Le client télécharge sa facture depuis « Mes commandes »
+app.get('/api/account/orders/:number/:kind.pdf', requireClient, async (req, res) => {
+  const c = req.customer;
+  const o = db.data.orders.find(x => x.status === 'paid' && x.id.slice(0, 8).toUpperCase() === String(req.params.number).toUpperCase()
+    && (x.customerId === c.id || normEmail(x.customer?.email) === c.email));
+  const d = req.params.kind === 'avoir' ? o?.creditNote : req.params.kind === 'facture' ? o?.invoice : null;
+  if (!d) return res.status(404).json({ error: 'Document introuvable' });
+  sendPdf(res, await invoices.renderPdf(d, req.params.kind === 'avoir' ? 'credit' : 'invoice'), `${req.params.kind === 'avoir' ? 'Avoir' : 'Facture'}-${d.number}.pdf`);
+});
+
+/* ---------------------- Ventes en main propre (comptoir) ---------------------- */
+// Même numérotation de factures que le site : la facture est émise par issueInvoice.
+const PAYMENT_METHODS = { especes: 'Espèces', cb: 'Carte bancaire (sur place)', cheque: 'Chèque', virement: 'Virement bancaire', autre: 'Autre' };
+app.post('/api/admin/counter-sales', requireAdmin, async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.customer?.name || '').trim().slice(0, 100);
+  const email = normEmail(b.customer?.email);
+  if (!name) return res.status(400).json({ error: 'Le nom du client est obligatoire sur une facture' });
+  if (email && !EMAIL_RE.test(email)) return res.status(400).json({ error: 'Adresse e-mail du client invalide' });
+  if (!PAYMENT_METHODS[b.payment]) return res.status(400).json({ error: 'Choisissez le moyen de paiement' });
+  const today = new Date().toISOString().slice(0, 10);
+  const saleDay = /^\d{4}-\d{2}-\d{2}$/.test(b.date || '') ? b.date : today;
+  if (saleDay > today) return res.status(400).json({ error: 'La date de vente ne peut pas être dans le futur' });
+  const lines = Array.isArray(b.items) ? b.items : [];
+  if (!lines.length) return res.status(400).json({ error: 'Ajoutez au moins un article' });
+  const items = [];
+  for (const l of lines) {
+    const qty = Math.floor(Number(l.qty));
+    const price = Math.round(parseFloat(String(l.price).replace(',', '.')) * 100);
+    if (!(qty >= 1 && qty <= 999)) return res.status(400).json({ error: 'Quantité invalide' });
+    if (!(price > 0)) return res.status(400).json({ error: 'Chaque article doit avoir un prix' });
+    if (l.id) {
+      const p = db.data.parts.find(x => x.id === l.id);
+      if (!p) return res.status(400).json({ error: 'Un article n\'existe plus dans le catalogue' });
+      if (qty > p.stock) return res.status(409).json({ error: `Stock insuffisant pour « ${p.title} » (${p.stock} disponible)` });
+      items.push({ id: p.id, ref: p.ref, title: p.title, price, qty });
+    } else {
+      const title = String(l.title || '').trim().slice(0, 120);
+      if (!title) return res.status(400).json({ error: 'Donnez une désignation à chaque ligne libre' });
+      items.push({ id: null, ref: String(l.ref || '').trim().slice(0, 40), title, price, qty });
+    }
+  }
+  const a = b.customer?.address || {};
+  const address = a.line1 || a.city ? { line1: String(a.line1 || '').slice(0, 120), line2: '', postal_code: String(a.postal_code || '').slice(0, 12), city: String(a.city || '').slice(0, 80), country: 'FR' } : null;
+  const total = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const paidAt = saleDay === today ? new Date().toISOString() : `${saleDay}T12:00:00.000Z`;
+  const order = {
+    id: crypto.randomUUID(), sessionId: null, status: 'paid', channel: 'comptoir',
+    items, subtotal: total, shipping: 0, total,
+    customer: { name, email: email || null, phone: String(b.customer?.phone || '').trim().slice(0, 30) || null, address },
+    paymentLabel: PAYMENT_METHODS[b.payment], createdAt: new Date().toISOString(), paidAt, shippedAt: paidAt,
+    customerId: email ? (db.data.customers.find(c => c.email === email)?.id || undefined) : undefined,
+  };
+  order.sessionId = 'comptoir_' + order.id;
+  for (const it of items) if (it.id) { const p = db.data.parts.find(x => x.id === it.id); p.stock = Math.max(0, p.stock - it.qty); }
+  db.data.orders.push(order);
+  invoices.issueInvoice(db, order, partsIndex());
+  db.save();
+  console.log(`✓ Vente sur place ${order.id} — ${(total / 100).toFixed(2)} € — facture ${order.invoice.number}`);
+  let emailed = false;
+  if (b.sendEmail && email) {
+    try { await mailer.counterInvoice(order, await invoices.renderPdf(order.invoice)); emailed = true; }
+    catch (e) { console.error('E-mail facture comptoir :', e.message); }
+  }
+  res.json({ ok: true, order: { ...order, shipment: null }, emailed, emailSimulated: emailed && !mailer.configured });
+});
+
+// Envoi à la comptable : factures et avoirs du mois (ZIP) par e-mail
+async function monthArchive(month) {
+  const entries = [];
+  for (const o of db.data.orders) {
+    if (o.invoice && o.invoice.date.startsWith(month)) entries.push({ kind: 'invoice', doc: o.invoice });
+    if (o.creditNote && o.creditNote.date.startsWith(month)) entries.push({ kind: 'credit', doc: o.creditNote });
+  }
+  entries.sort((x, y) => x.doc.date.localeCompare(y.doc.date) || x.doc.number.localeCompare(y.doc.number));
+  const zip = new JSZip();
+  zip.file(`journal-des-ventes-${month}.csv`, invoices.salesJournalCsv(entries));
+  for (const e of entries) zip.file(`${e.kind === 'credit' ? 'Avoir' : 'Facture'}-${e.doc.number}.pdf`, await invoices.renderPdf(e.doc, e.kind));
+  return { entries, buf: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }) };
+}
+app.post('/api/admin/invoices/send', requireAdmin, async (req, res) => {
+  const month = /^\d{4}-\d{2}$/.test(req.body?.month || '') ? req.body.month : new Date().toISOString().slice(0, 7);
+  const to = normEmail(db.data.company?.accountantEmail);
+  if (!EMAIL_RE.test(to)) return res.status(400).json({ error: 'Indiquez l\'e-mail de votre comptable dans « Mon entreprise »' });
+  const { entries, buf } = await monthArchive(month);
+  if (!entries.length) return res.status(400).json({ error: 'Aucune facture ni aucun avoir pour ce mois' });
+  try {
+    await mailer.accountantExport(to, month, buf, entries, db.data.company);
+    res.json({ ok: true, to, count: entries.length, simulated: !mailer.configured });
+  } catch (e) { res.status(502).json({ error: 'L\'e-mail n\'a pas pu partir : ' + e.message }); }
 });
 
 app.use((err, req, res, next) => {
